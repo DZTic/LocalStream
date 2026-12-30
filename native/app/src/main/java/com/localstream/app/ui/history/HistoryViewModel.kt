@@ -7,14 +7,20 @@ import androidx.lifecycle.viewModelScope
 import com.localstream.app.data.db.entity.PlaybackStateEntity
 import com.localstream.app.data.db.entity.WatchedItemEntity
 import com.localstream.app.di.AppContainer
+import com.localstream.app.domain.PlaybackResolver
 import com.localstream.app.domain.TitleCleaner
 import com.localstream.app.domain.VideoGrouper
+import com.localstream.app.domain.VideoNameParser
 import com.localstream.app.domain.VideoUiSelectors
 import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.model.VideoItem
+import com.localstream.app.ui.components.UndoableAction
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -52,6 +58,11 @@ private data class HistoryContext(
 class HistoryViewModel(
     private val container: AppContainer,
 ) : ViewModel() {
+
+    private val undoChannel = Channel<UndoableAction>(Channel.CONFLATED)
+
+    /** Retraits que l'utilisateur peut encore annuler. */
+    val undoableActions: Flow<UndoableAction> = undoChannel.receiveAsFlow()
 
     init {
         viewModelScope.launch {
@@ -270,7 +281,9 @@ class HistoryViewModel(
         val shownNames = remainingNames.filterNot(container.videoRepository::isHiddenByUser)
         val orphanDummyVideos = shownNames.map { name ->
             val raw = context.rawVideos.find { it.name == name || it.path == name }
-            raw ?: VideoItem(name = name, url = "", path = "", size = 0, duration = 0)
+            raw ?: VideoNameParser.parseSeriesInfo(VideoNameParser.fileName(name), name).let { info ->
+                VideoItem(name = name, seriesName = info.seriesName, season = info.season, episode = info.episode)
+            }
         }
         val groupedOrphans = VideoGrouper.groupVideos(
             videos = orphanDummyVideos,
@@ -401,27 +414,26 @@ class HistoryViewModel(
 
     fun removeFromHistory(videoName: String) {
         viewModelScope.launch {
-            container.watchStateRepository.setWatched(videoName, false)
-            container.watchStateRepository.clearProgress(videoName)
             val clean = TitleCleaner.getCleanTitle(videoName)
-            container.watchStateRepository.setWatched(clean, false)
-            container.watchStateRepository.clearProgress(clean)
-
-            val grouped = container.videoRepository.getGroupedVideos()
-            val group = grouped.find {
+            val group = container.videoRepository.getGroupedVideos().find {
                 it.name == videoName || it.seriesName == videoName ||
                     it.name.equals(videoName, ignoreCase = true) ||
                     it.seriesName?.equals(videoName, ignoreCase = true) == true ||
                     it.cleanTitle?.equals(clean, ignoreCase = true) == true
             }
-            group?.episodes?.forEach { ep ->
-                container.watchStateRepository.setWatched(ep.name, false)
-                container.watchStateRepository.clearProgress(ep.name)
-                ep.cleanTitle?.let {
-                    container.watchStateRepository.setWatched(it, false)
-                    container.watchStateRepository.clearProgress(it)
-                }
+            val names = setOf(videoName, clean) +
+                group?.episodes.orEmpty().flatMap { listOfNotNull(it.name, it.cleanTitle) }
+
+            val snapshot = container.watchStateRepository.snapshot(names)
+            names.forEach { name ->
+                container.watchStateRepository.setWatched(name, false)
+                container.watchStateRepository.clearProgress(name)
             }
+            undoChannel.send(
+                UndoableAction("Retiré de l'historique : $clean") {
+                    viewModelScope.launch { container.watchStateRepository.restore(snapshot) }
+                },
+            )
         }
     }
 
@@ -444,13 +456,12 @@ class HistoryViewModel(
 
     fun addManualTitle(title: String) {
         if (title.isBlank()) return
-        val clean = TitleCleaner.getCleanTitle(title.trim())
+        val trimmed = title.trim()
+        // Une adresse est gardée telle quelle : nettoyée, elle partirait vers TMDB sans être reconnue.
+        val name = if (PlaybackResolver.isStreamUrl(trimmed)) trimmed else TitleCleaner.getCleanTitle(trimmed)
         viewModelScope.launch {
-            container.watchStateRepository.setWatched(clean, true)
-            val isUrl = clean.startsWith("http://") || clean.startsWith("https://") ||
-                clean.startsWith("content://") || clean.startsWith("file://")
-            val dummyVideo = VideoItem(name = clean, url = if (isUrl) clean else "", path = "", size = 0, duration = 0)
-            container.tmdbRepository.fetchMetadataForVideo(dummyVideo)
+            container.watchStateRepository.setWatched(name, true)
+            container.tmdbRepository.fetchMetadataForVideo(VideoItem(name = name))
         }
     }
 

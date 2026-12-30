@@ -36,7 +36,7 @@ object VideoFilterSorter {
                 ResolutionFilter.TWO_K -> res == "2K"
                 ResolutionFilter.ONE_THOUSAND_EIGHTY_P -> res == "1080p"
                 ResolutionFilter.SEVEN_HUNDRED_TWENTY_P -> res == "720p"
-                ResolutionFilter.SD -> res == "SD" || res.isEmpty()
+                ResolutionFilter.SD -> res == "SD"
                 ResolutionFilter.ALL -> true
             }
         }

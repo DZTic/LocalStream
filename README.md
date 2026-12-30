@@ -65,3 +65,7 @@ L'APK compilé se trouve dans `native/app/build/outputs/apk/debug/app-debug.apk`
 ## 📄 Licence
 
 Distribué sous la licence **MIT**. Voir [LICENSE](LICENSE) pour plus d'informations.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. Les sous-titres en ligne viennent d'OpenSubtitles.com.
+
+Données envoyées et enregistrées : voir [PRIVACY.md](PRIVACY.md).

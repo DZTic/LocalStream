@@ -3,13 +3,13 @@ package com.localstream.app.data.repository
 import com.localstream.app.data.db.dao.TmdbMetadataDao
 import com.localstream.app.data.db.entity.TmdbMetadataEntity
 import com.localstream.app.data.remote.tmdb.TmdbApi
-import com.localstream.app.data.remote.tmdb.dto.TmdbMovieDetailsDto
 import com.localstream.app.data.remote.tmdb.dto.TmdbSearchResultDto
+import com.localstream.app.domain.PlaybackResolver
 import com.localstream.app.domain.TitleCleaner
 import com.localstream.app.domain.model.TmdbEpisode
 import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.model.VideoItem
-import java.util.Collections
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.async
@@ -23,7 +23,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,7 +69,10 @@ open class TmdbRepository(
     // Cache mémoire thread-safe persistant jusqu'à la fermeture du processus applicatif
     private val metadataMemoryCache = ConcurrentHashMap<String, TmdbMetadata>()
     private val episodeMemoryCache = ConcurrentHashMap<String, TmdbEpisode>()
-    private val notFoundMemoryKeys: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
+
+    /** Date d'obtention, pour savoir quoi rafraîchir. */
+    private val fetchedAtByKey = ConcurrentHashMap<String, Long>()
+    private val notFoundAtByKey = ConcurrentHashMap<String, Long>()
     @Volatile
     private var isCachePrewarmed = false
     private val prewarmMutex = Mutex()
@@ -75,6 +81,11 @@ open class TmdbRepository(
     private val pendingSeries: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val _episodeCacheVersion = MutableStateFlow(0L)
     val episodeCacheVersion = _episodeCacheVersion.asStateFlow()
+
+    private val _matchCorrections = MutableSharedFlow<TmdbMetadata>(extraBufferCapacity = 8)
+
+    /** Correspondances que l'utilisateur vient de corriger. */
+    val matchCorrections: SharedFlow<TmdbMetadata> = _matchCorrections.asSharedFlow()
 
     val currentActiveRequests: Int get() = activeRequests.get()
     val maxObservedConcurrentRequests: Int get() = peakConcurrentRequests.get()
@@ -109,17 +120,20 @@ open class TmdbRepository(
 
     private fun populateEntityInMemory(entity: TmdbMetadataEntity) {
         if (entity.json == NOT_FOUND_JSON) {
-            notFoundMemoryKeys.add(entity.queryKey)
+            notFoundAtByKey[entity.queryKey] = entity.fetchedAt
             return
         }
         try {
             val meta = json.decodeFromString<TmdbMetadata>(entity.json)
             metadataMemoryCache[entity.queryKey] = meta
+            fetchedAtByKey[entity.queryKey] = entity.fetchedAt
         } catch (_: Exception) {
         }
     }
 
-    private fun putMetadataInCache(key: String, metadata: TmdbMetadata) {
+    private fun putMetadataInCache(key: String, metadata: TmdbMetadata, fetchedAt: Long) {
+        notFoundAtByKey.remove(key)
+        fetchedAtByKey[key] = fetchedAt
         metadataMemoryCache[key] = metadata
         _metadataFlow.value = metadataMemoryCache.toMap()
     }
@@ -163,15 +177,15 @@ open class TmdbRepository(
 
     suspend fun getCachedMetadata(queryKey: String): TmdbMetadata? {
         metadataMemoryCache[queryKey]?.let { return it }
-        if (notFoundMemoryKeys.contains(queryKey)) return null
+        if (notFoundAtByKey.containsKey(queryKey)) return null
         val entity = tmdbMetadataDao.getMetadata(queryKey) ?: return null
         if (entity.json == NOT_FOUND_JSON) {
-            notFoundMemoryKeys.add(queryKey)
+            notFoundAtByKey[queryKey] = entity.fetchedAt
             return null
         }
         return try {
             val meta = json.decodeFromString<TmdbMetadata>(entity.json)
-            putMetadataInCache(queryKey, meta)
+            putMetadataInCache(queryKey, meta, entity.fetchedAt)
             meta
         } catch (e: Exception) {
             null
@@ -181,10 +195,10 @@ open class TmdbRepository(
     suspend fun getCachedEpisode(lookupName: String, season: Int, episode: Int): TmdbEpisode? {
         val epKey = "${lookupName}_s${season}_e${episode}"
         episodeMemoryCache[epKey]?.let { return it }
-        if (notFoundMemoryKeys.contains(epKey)) return null
+        if (notFoundAtByKey.containsKey(epKey)) return null
         val entity = tmdbMetadataDao.getMetadata(epKey) ?: return null
         if (entity.json == NOT_FOUND_JSON) {
-            notFoundMemoryKeys.add(epKey)
+            notFoundAtByKey[epKey] = entity.fetchedAt
             return null
         }
         return try {
@@ -207,7 +221,7 @@ open class TmdbRepository(
             val cached = episodeMemoryCache[epKey]
             if (cached != null) {
                 result[ep.name] = cached
-            } else if (!notFoundMemoryKeys.contains(epKey)) {
+            } else if (!notFoundAtByKey.containsKey(epKey)) {
                 missingKeysWithEp.add(epKey to ep)
             }
         }
@@ -220,7 +234,7 @@ open class TmdbRepository(
             for ((epKey, ep) in missingKeysWithEp) {
                 val entity = entityMap[epKey]
                 if (entity?.json == NOT_FOUND_JSON) {
-                    notFoundMemoryKeys.add(epKey)
+                    notFoundAtByKey[epKey] = entity.fetchedAt
                 } else if (entity != null) {
                     try {
                         val episode = json.decodeFromString<TmdbEpisode>(entity.json)
@@ -239,11 +253,11 @@ open class TmdbRepository(
         video: VideoItem,
         forceRefresh: Boolean = false,
     ): Result<TmdbMetadata> {
-        val lookupName = if (video.isSeriesGroup && !video.seriesName.isNullOrEmpty()) {
-            video.seriesName
-        } else {
-            video.name
+        // Une adresse peut contenir un jeton d'accès : elle ne doit pas partir vers TMDB.
+        if (PlaybackResolver.isStreamUrl(video.name)) {
+            return Result.failure(NoSuchElementException("TMDB: pas de recherche pour une adresse"))
         }
+        val lookupName = lookupName(video)
 
         val cleanTitle = if (video.isSeriesGroup && !video.seriesName.isNullOrEmpty()) {
             video.seriesName
@@ -253,7 +267,7 @@ open class TmdbRepository(
 
         if (!forceRefresh) {
             metadataMemoryCache[lookupName]?.let { return Result.success(it) }
-            if (notFoundMemoryKeys.contains(lookupName)) {
+            if (isRecentlyNotFound(lookupName)) {
                 return Result.failure(NoSuchElementException("TMDB: Aucun résultat pour $cleanTitle"))
             }
         }
@@ -263,13 +277,14 @@ open class TmdbRepository(
 
         if (!forceRefresh && cachedEntity != null) {
             if (cachedEntity.json == NOT_FOUND_JSON) {
-                notFoundMemoryKeys.add(lookupName)
-                return Result.failure(NoSuchElementException("TMDB: Aucun résultat pour $cleanTitle"))
-            }
-            if (now - cachedEntity.fetchedAt < TTL_MS) {
+                notFoundAtByKey[lookupName] = cachedEntity.fetchedAt
+                if (isRecentlyNotFound(lookupName)) {
+                    return Result.failure(NoSuchElementException("TMDB: Aucun résultat pour $cleanTitle"))
+                }
+            } else if (now - cachedEntity.fetchedAt < TTL_MS) {
                 try {
                     val meta = json.decodeFromString<TmdbMetadata>(cachedEntity.json)
-                    putMetadataInCache(lookupName, meta)
+                    putMetadataInCache(lookupName, meta, cachedEntity.fetchedAt)
                     return Result.success(meta)
                 } catch (e: Exception) {
                     // Ignorer et re-fetch si JSON invalide
@@ -307,15 +322,7 @@ open class TmdbRepository(
                         collectionId = colDetails.id,
                         collectionName = colDetails.name,
                     )
-                    putMetadataInCache(lookupName, sagaMetadata)
-                    val jsonStr = json.encodeToString(sagaMetadata)
-                    tmdbMetadataDao.insertMetadata(
-                        TmdbMetadataEntity(
-                            queryKey = lookupName,
-                            json = jsonStr,
-                            fetchedAt = now,
-                        )
-                    )
+                    storeMetadata(sagaMetadata)
                     return Result.success(sagaMetadata)
                 } catch (_: Exception) {
                 }
@@ -323,36 +330,28 @@ open class TmdbRepository(
         }
 
         return try {
-            val metadata = fetchFromRemote(apiKey, lookupName, cleanTitle, video)
-            val jsonStr = json.encodeToString(metadata)
-            tmdbMetadataDao.insertMetadata(
-                TmdbMetadataEntity(
-                    queryKey = lookupName,
-                    json = jsonStr,
-                    fetchedAt = now,
-                )
-            )
-            putMetadataInCache(lookupName, metadata)
+            val corrected = getCachedMetadata(lookupName)?.takeIf { it.isManual }
+            val metadata = if (corrected != null) {
+                withMovieDetails(apiKey, corrected)
+            } else {
+                fetchFromRemote(apiKey, lookupName, cleanTitle, video)
+            }
+            storeMetadata(metadata)
             if (video.isTvSeries && metadata.tmdbId != null) {
                 scheduleEpisodes(apiKey, lookupName, metadata.tmdbId, video)
             }
             Result.success(metadata)
         } catch (e: NoSuchElementException) {
-            notFoundMemoryKeys.add(lookupName)
-            tmdbMetadataDao.insertMetadata(
-                TmdbMetadataEntity(
-                    queryKey = lookupName,
-                    json = NOT_FOUND_JSON,
-                    fetchedAt = now,
-                )
-            )
+            // Un résultat déjà connu vaut mieux que rien, même si TMDB ne le retrouve plus.
+            val known = getCachedMetadata(lookupName)
+            if (known != null) storeMetadata(known) else storeNotFound(lookupName, isEpisode = false)
             Result.failure(e)
         } catch (e: Exception) {
             // En cas d'erreur réseau / HTTP, repli sur le cache expiré si présent
             if (!forceRefresh && cachedEntity != null && cachedEntity.json != NOT_FOUND_JSON) {
                 try {
                     val meta = json.decodeFromString<TmdbMetadata>(cachedEntity.json)
-                    putMetadataInCache(lookupName, meta)
+                    putMetadataInCache(lookupName, meta, cachedEntity.fetchedAt)
                     return Result.success(meta)
                 } catch (_: Exception) {
                 }
@@ -381,97 +380,209 @@ open class TmdbRepository(
         val bestResult = selectBestMatch(results, cleanTitle, video.isTvSeries, targetYear)
             ?: throw NoSuchElementException("Aucun résultat valide pour $cleanTitle")
 
-        var collectionId: Long? = null
-        var collectionName: String? = null
-        var details: TmdbMovieDetailsDto? = null
-
+        val metadata = bestResult.toMetadata(lookupName, fallbackTitle = cleanTitle, isTvSeries = video.isTvSeries)
         val isMovieResult = bestResult.mediaType == "movie" || (!video.isTvSeries && !video.isSeriesGroup)
-        if (isMovieResult) {
-            try {
-                details = executeWithRetryAndThrottling {
-                    tmdbApi.getMovieDetails(bestResult.id, apiKey)
-                }
-                details.belongsToCollection?.let { col ->
-                    collectionId = col.id
-                    collectionName = col.name
-                }
-            } catch (_: Exception) {
-            }
+        if (!isMovieResult) return metadata
+        return try {
+            withMovieDetails(apiKey, metadata.copy(mediaType = "movie")).copy(mediaType = metadata.mediaType)
+        } catch (_: HttpException) {
+            metadata
+        } catch (_: IOException) {
+            metadata
         }
-
-        val metadata = TmdbMetadata(
-            queryKey = lookupName,
-            tmdbId = bestResult.id,
-            title = details?.title ?: bestResult.title ?: bestResult.name ?: cleanTitle,
-            overview = details?.overview ?: bestResult.overview,
-            posterPath = details?.posterPath ?: bestResult.posterPath,
-            backdropPath = details?.backdropPath ?: bestResult.backdropPath,
-            genreIds = bestResult.genreIds ?: emptyList(),
-            releaseDate = details?.releaseDate ?: bestResult.releaseDate ?: bestResult.firstAirDate,
-            mediaType = bestResult.mediaType ?: if (video.isTvSeries) "tv" else "movie",
-            collectionId = collectionId,
-            collectionName = collectionName,
-        )
-
-        return metadata
     }
 
-    private fun scheduleEpisodes(apiKey: String, lookupName: String, tvId: Long, video: VideoItem) {
+    /** Complète un film avec sa fiche (saga, résumé). Une série est renvoyée telle quelle. */
+    private suspend fun withMovieDetails(apiKey: String, metadata: TmdbMetadata): TmdbMetadata {
+        val id = metadata.tmdbId
+        if (metadata.mediaType != "movie" || id == null) return metadata
+        val details = executeWithRetryAndThrottling { tmdbApi.getMovieDetails(id, apiKey) }
+        return metadata.copy(
+            title = details.title ?: metadata.title,
+            overview = details.overview ?: metadata.overview,
+            posterPath = details.posterPath ?: metadata.posterPath,
+            backdropPath = details.backdropPath ?: metadata.backdropPath,
+            releaseDate = details.releaseDate ?: metadata.releaseDate,
+            collectionId = details.belongsToCollection?.id,
+            collectionName = details.belongsToCollection?.name,
+        )
+    }
+
+    private fun TmdbSearchResultDto.toMetadata(key: String, fallbackTitle: String, isTvSeries: Boolean) = TmdbMetadata(
+        queryKey = key,
+        tmdbId = id,
+        title = title ?: name ?: fallbackTitle,
+        overview = overview,
+        posterPath = posterPath,
+        backdropPath = backdropPath,
+        genreIds = genreIds ?: emptyList(),
+        releaseDate = releaseDate ?: firstAirDate,
+        mediaType = mediaType ?: if (isTvSeries) "tv" else "movie",
+    )
+
+    private fun lookupName(video: VideoItem): String =
+        video.seriesName?.takeIf { video.isSeriesGroup && it.isNotEmpty() } ?: video.name
+
+    private fun isRecentlyNotFound(key: String): Boolean =
+        notFoundAtByKey[key]?.let { System.currentTimeMillis() - it < NOT_FOUND_TTL_MS } == true
+
+    private suspend fun storeMetadata(metadata: TmdbMetadata) {
+        val now = System.currentTimeMillis()
+        tmdbMetadataDao.insertMetadata(
+            TmdbMetadataEntity(queryKey = metadata.queryKey, json = json.encodeToString(metadata), fetchedAt = now),
+        )
+        putMetadataInCache(metadata.queryKey, metadata, now)
+    }
+
+    /** Évite de redemander à chaque ouverture ce que TMDB ne connaît pas (encore). */
+    private suspend fun storeNotFound(key: String, isEpisode: Boolean) {
+        val now = System.currentTimeMillis()
+        notFoundAtByKey[key] = now
+        episodeMemoryCache.remove(key)
+        tmdbMetadataDao.insertMetadata(TmdbMetadataEntity(key, NOT_FOUND_JSON, now, isEpisode))
+    }
+
+    // -------- Mise à jour du cache --------
+
+    /** Vidéos dont les métadonnées en cache ont plus de 30 jours. Elles restent affichées en attendant. */
+    suspend fun findExpired(videos: List<VideoItem>): List<VideoItem> {
+        prewarmCache()
+        val now = System.currentTimeMillis()
+        return videos.filter { video ->
+            fetchedAtByKey[lookupName(video)]?.let { now - it >= TTL_MS } == true
+        }
+    }
+
+    /** Récupère en arrière-plan les saisons ajoutées sur l'appareil depuis la première recherche. */
+    suspend fun fetchMissingEpisodes(series: VideoItem) {
+        val lookupName = lookupName(series)
+        val tvId = metadataMemoryCache[lookupName]?.takeIf { it.mediaType == "tv" }?.tmdbId ?: return
+        val seasonByKey = episodeSeasons(lookupName, series)
+        val oldestMarker = System.currentTimeMillis() - NOT_FOUND_TTL_MS
+        val knownKeys = seasonByKey.keys.chunked(MAX_QUERY_KEYS)
+            .flatMap { tmdbMetadataDao.getMetadataList(it) }
+            .filter { it.json != NOT_FOUND_JSON || it.fetchedAt > oldestMarker }
+            .mapTo(HashSet()) { it.queryKey }
+        val missingSeasons = seasonByKey.filterKeys { it !in knownKeys }.values.toSet()
+        val apiKey = settingsRepository.getTmdbApiKey()
+        if (missingSeasons.isNotEmpty() && apiKey.isNotBlank()) {
+            scheduleEpisodes(apiKey, lookupName, tvId, series, missingSeasons)
+        }
+    }
+
+    /** Clé en cache de chaque épisode présent sur l'appareil, avec sa saison. */
+    private fun episodeSeasons(lookupName: String, series: VideoItem): Map<String, Int> =
+        series.episodes.orEmpty().withIndex().associate { (index, episode) ->
+            val season = episode.season ?: 1
+            "${lookupName}_s${season}_e${episode.episode ?: (index + 1)}" to season
+        }
+
+    // -------- Correction manuelle --------
+
+    /** Films et séries proposés par TMDB pour [query]. */
+    suspend fun searchMatches(query: String): Result<List<TmdbMetadata>> {
+        val apiKey = settingsRepository.getTmdbApiKey()
+        if (apiKey.isBlank()) return Result.failure(IllegalStateException("Clé API TMDB manquante"))
+        return try {
+            val response = executeWithRetryAndThrottling { tmdbApi.searchMulti(apiKey, query) }
+            Result.success(
+                response.results
+                    .filter { it.mediaType == "movie" || it.mediaType == "tv" }
+                    .map { it.toMetadata(key = "", fallbackTitle = query, isTvSeries = false) },
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Associe durablement [video] au résultat [match] choisi par l'utilisateur. */
+    suspend fun correctMatch(video: VideoItem, match: TmdbMetadata): Result<TmdbMetadata> {
+        val lookupName = lookupName(video)
+        val apiKey = settingsRepository.getTmdbApiKey()
+        return try {
+            val metadata = withMovieDetails(apiKey, match.copy(queryKey = lookupName, isManual = true))
+            storeMetadata(metadata)
+            episodeSeasons(lookupName, video).keys.forEach { key ->
+                episodeMemoryCache.remove(key)
+                notFoundAtByKey.remove(key)
+                tmdbMetadataDao.deleteMetadata(key)
+            }
+            _episodeCacheVersion.update { it + 1 }
+            _matchCorrections.emit(metadata)
+            fetchMissingEpisodes(video)
+            Result.success(metadata)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun scheduleEpisodes(
+        apiKey: String,
+        lookupName: String,
+        tvId: Long,
+        video: VideoItem,
+        seasons: Set<Int> = episodeSeasons(lookupName, video).values.toSet().ifEmpty { setOf(1) },
+    ) {
         if (!pendingSeries.add(lookupName)) return
         episodeScope.launch(episodeJobs) {
             try {
-                fetchEpisodesForSeries(apiKey, lookupName, tvId, video)
+                for (season in seasons) fetchSeason(apiKey, lookupName, tvId, season, episodeSeasons(lookupName, video))
             } finally {
                 pendingSeries.remove(lookupName)
             }
         }
     }
 
-    private suspend fun fetchEpisodesForSeries(
+    @Suppress("LongParameterList")
+    private suspend fun fetchSeason(
         apiKey: String,
         lookupName: String,
         tvId: Long,
-        video: VideoItem,
+        seasonNum: Int,
+        localEpisodes: Map<String, Int>,
     ) {
-        val seasons = video.episodes?.mapNotNull { it.season }?.distinct()?.ifEmpty { listOf(1) } ?: listOf(1)
-        for (seasonNum in seasons) {
-            try {
-                val seasonDetails = executeWithRetryAndThrottling {
-                    tmdbApi.getSeason(tvId, seasonNum, apiKey)
-                }
-                val now = System.currentTimeMillis()
-                val cachedEpisodes = seasonDetails.episodes.map { epDto ->
-                    val epKey = "${lookupName}_s${epDto.seasonNumber}_e${epDto.episodeNumber}"
-                    TmdbEpisode(
-                        epKey = epKey,
-                        name = epDto.name ?: "Épisode ${epDto.episodeNumber}",
-                        overview = epDto.overview ?: "(Pas de synopsis disponible)",
-                        stillPath = epDto.stillPath,
-                        seasonNumber = epDto.seasonNumber,
-                        episodeNumber = epDto.episodeNumber,
-                    )
-                }
-                val entities = cachedEpisodes.map { episode ->
-                    TmdbMetadataEntity(
-                        queryKey = episode.epKey,
-                        json = json.encodeToString(episode),
-                        fetchedAt = now,
-                        isEpisode = true,
-                    )
-                }
-                if (entities.isNotEmpty()) {
-                    tmdbMetadataDao.insertMetadataList(entities)
-                    cachedEpisodes.forEach { episode ->
-                        episodeMemoryCache[episode.epKey] = episode
-                        notFoundMemoryKeys.remove(episode.epKey)
-                    }
-                    _episodeCacheVersion.update { it + 1 }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
+        val episodeDtos = try {
+            executeWithRetryAndThrottling { tmdbApi.getSeason(tvId, seasonNum, apiKey) }.episodes
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            // Saison inconnue de TMDB : inutile de la redemander à chaque ouverture.
+            if (e.code() == HTTP_NOT_FOUND) emptyList() else return
+        } catch (_: Exception) {
+            return
         }
+        val now = System.currentTimeMillis()
+        val cachedEpisodes = episodeDtos.map { epDto ->
+            TmdbEpisode(
+                epKey = "${lookupName}_s${epDto.seasonNumber}_e${epDto.episodeNumber}",
+                name = epDto.name ?: "Épisode ${epDto.episodeNumber}",
+                overview = epDto.overview ?: "(Pas de synopsis disponible)",
+                stillPath = epDto.stillPath,
+                seasonNumber = epDto.seasonNumber,
+                episodeNumber = epDto.episodeNumber,
+            )
+        }
+        val entities = cachedEpisodes.map { episode ->
+            TmdbMetadataEntity(
+                queryKey = episode.epKey,
+                json = json.encodeToString(episode),
+                fetchedAt = now,
+                isEpisode = true,
+            )
+        }
+        if (entities.isNotEmpty()) tmdbMetadataDao.insertMetadataList(entities)
+        cachedEpisodes.forEach { episode ->
+            episodeMemoryCache[episode.epKey] = episode
+            notFoundAtByKey.remove(episode.epKey)
+        }
+        val fetchedKeys = cachedEpisodes.mapTo(HashSet()) { it.epKey }
+        localEpisodes.filter { (key, season) -> season == seasonNum && key !in fetchedKeys }
+            .keys.forEach { storeNotFound(it, isEpisode = true) }
+        _episodeCacheVersion.update { it + 1 }
     }
 
     private fun selectBestMatch(
@@ -563,63 +674,65 @@ open class TmdbRepository(
         pendingSeries.clear()
         metadataMemoryCache.clear()
         episodeMemoryCache.clear()
-        notFoundMemoryKeys.clear()
+        notFoundAtByKey.clear()
+        fetchedAtByKey.clear()
         isCachePrewarmed = false
         _metadataFlow.value = emptyMap()
         tmdbMetadataDao.clearAll()
         _episodeCacheVersion.update { it + 1 }
     }
 
-    private suspend fun <T> executeWithRetryAndThrottling(
-        maxRetries: Int = DEFAULT_MAX_RETRIES,
-        initialDelayMs: Long = INITIAL_RETRY_DELAY_MS,
-        block: suspend () -> T,
-    ): T {
-        return semaphore.withPermit {
-            val active = activeRequests.incrementAndGet()
-            var peak = peakConcurrentRequests.get()
-            while (active > peak) {
-                if (peakConcurrentRequests.compareAndSet(peak, active)) break
-                peak = peakConcurrentRequests.get()
+    /** Une requête à la fois par place ; la place est rendue pendant l'attente d'une nouvelle tentative. */
+    private suspend fun <T> executeWithRetryAndThrottling(block: suspend () -> T): T {
+        var backoffMs = INITIAL_RETRY_DELAY_MS
+        repeat(DEFAULT_MAX_RETRIES) {
+            try {
+                return throttled(block)
+            } catch (e: HttpException) {
+                if (e.code() != HTTP_TOO_MANY_REQUESTS) throw e.toTmdbError()
+                delay(e.retryAfterMs() ?: backoffMs)
+                backoffMs *= RETRY_BACKOFF_FACTOR
             }
-            val result = try {
-                var currentDelay = initialDelayMs
-                var attempt = 0
-                var lastResult: T? = null
-                while (true) {
-                    try {
-                        lastResult = block()
-                        break
-                    } catch (e: HttpException) {
-                        if (e.code() == HTTP_UNAUTHORIZED) {
-                            throw TmdbAuthException()
-                        }
-                        if (e.code() == HTTP_TOO_MANY_REQUESTS && attempt < maxRetries) {
-                            attempt++
-                            delay(currentDelay)
-                            currentDelay *= RETRY_BACKOFF_FACTOR
-                        } else {
-                            throw e
-                        }
-                    }
-                }
-                @Suppress("UNCHECKED_CAST")
-                lastResult as T
-            } finally {
-                activeRequests.decrementAndGet()
-            }
-            result
+        }
+        return try {
+            throttled(block)
+        } catch (e: HttpException) {
+            throw e.toTmdbError()
         }
     }
+
+    private suspend fun <T> throttled(block: suspend () -> T): T = semaphore.withPermit {
+        val active = activeRequests.incrementAndGet()
+        peakConcurrentRequests.updateAndGet { peak -> maxOf(peak, active) }
+        try {
+            block()
+        } finally {
+            activeRequests.decrementAndGet()
+        }
+    }
+
+    private fun HttpException.toTmdbError(): Exception =
+        if (code() == HTTP_UNAUTHORIZED) TmdbAuthException() else this
+
+    /** Délai demandé par TMDB, plafonné pour ne pas bloquer l'enrichissement. */
+    private fun HttpException.retryAfterMs(): Long? =
+        response()?.headers()?.get("Retry-After")?.toLongOrNull()
+            ?.let { seconds -> (seconds * 1000L).coerceIn(0L, MAX_RETRY_AFTER_MS) }
 
     companion object {
         const val DEFAULT_CONCURRENCY = 4
         const val TTL_MS = 30L * 24 * 3600 * 1000 // 30 jours
+        const val NOT_FOUND_TTL_MS = 3L * 24 * 3600 * 1000 // 3 jours
         const val NOT_FOUND_JSON = "{}"
+        const val HTTP_NOT_FOUND = 404
+        private const val MAX_RETRY_AFTER_MS = 30_000L
+
+        /** SQLite limite le nombre de paramètres d'une requête. */
+        private const val MAX_QUERY_KEYS = 500
         const val HTTP_UNAUTHORIZED = 401
         const val HTTP_TOO_MANY_REQUESTS = 429
         const val DEFAULT_MAX_RETRIES = 3
-        const val INITIAL_RETRY_DELAY_MS = 100L
+        const val INITIAL_RETRY_DELAY_MS = 1_000L
         const val RETRY_BACKOFF_FACTOR = 2
     }
 }

@@ -37,13 +37,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.model.VideoDisplayData
+import com.localstream.app.domain.PlaybackResolver
 import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.ui.components.VideoGrid
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
-import com.localstream.app.ui.theme.Zinc500
+import com.localstream.app.ui.theme.Zinc400
 import com.localstream.app.ui.theme.Zinc800
 import com.localstream.app.ui.theme.Zinc900
 
@@ -59,6 +59,7 @@ fun SearchScreen(
     displayData: VideoDisplayData,
     onQueryChange: (String) -> Unit,
     onOpenDetails: (VideoItem) -> Unit,
+    onPlayUrl: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -70,7 +71,7 @@ fun SearchScreen(
         )
 
         val trimmedQuery = query.trim()
-        val isUrl = trimmedQuery.startsWith("http://") || trimmedQuery.startsWith("https://")
+        val isUrl = PlaybackResolver.isStreamUrl(trimmedQuery)
 
         if (isUrl) {
             Card(
@@ -78,9 +79,7 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .clickable {
-                        onOpenDetails(VideoItem(name = trimmedQuery, url = trimmedQuery))
-                    },
+                    .clickable { onPlayUrl(trimmedQuery) },
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
@@ -102,17 +101,24 @@ fun SearchScreen(
                         )
                         Text(
                             text = trimmedQuery,
-                            color = Zinc500,
+                            color = Zinc400,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (trimmedQuery.startsWith("http://")) {
+                            Text(
+                                text = "Connexion non chiffrée : à réserver à votre réseau local.",
+                                color = White,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                 }
             }
         }
 
-        if (query.isNotBlank()) {
+        if (query.isNotBlank() && !isUrl) {
             Text(
                 text = "Résultats pour \"$query\"",
                 color = White,
@@ -125,9 +131,9 @@ fun SearchScreen(
         if (query.isBlank()) {
             EmptySearchHint()
         } else if (results.isEmpty()) {
-            Text(
+            if (!isUrl) Text(
                 text = "Aucun résultat trouvé pour \"$query\"",
-                color = Zinc500,
+                color = Zinc400,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
                     .padding(32.dp)
@@ -141,32 +147,6 @@ fun SearchScreen(
             )
         }
     }
-}
-
-/**
- * Surcharge de compatibilité pour [SearchScreen].
- */
-@Composable
-fun SearchScreen(
-    query: String,
-    results: List<VideoItem>,
-    metadata: Map<String, TmdbMetadata>,
-    watched: Map<String, Boolean>,
-    progress: Map<String, Double>,
-    onQueryChange: (String) -> Unit,
-    onOpenDetails: (VideoItem) -> Unit,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SearchScreen(
-        query = query,
-        results = results,
-        displayData = VideoDisplayData(metadata = metadata, watched = watched, progress = progress),
-        onQueryChange = onQueryChange,
-        onOpenDetails = onOpenDetails,
-        onBack = onBack,
-        modifier = modifier,
-    )
 }
 
 @Composable
@@ -194,7 +174,7 @@ private fun SearchTopBar(
         TextField(
             value = query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Rechercher un titre...", color = Zinc500) },
+            placeholder = { Text("Rechercher un titre...", color = Zinc400) },
             leadingIcon = {
                 Icon(Icons.Filled.Search, contentDescription = null, tint = White)
             },
@@ -232,7 +212,7 @@ private fun SearchTopBar(
 private fun EmptySearchHint() {
     Text(
         text = "Recherchez un film ou une série par son titre.",
-        color = Zinc500,
+        color = Zinc400,
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.padding(32.dp),
     )

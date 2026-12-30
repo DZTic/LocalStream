@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.localstream.app.domain.model.PlaylistInfo
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc900
@@ -149,7 +150,7 @@ fun PlaylistBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, tint = Red600)
-                    Text("Nouvelle playlist", color = Red600, modifier = Modifier.padding(start = 8.dp))
+                    Text("Nouvelle playlist", color = Red400, modifier = Modifier.padding(start = 8.dp))
                 }
             }
 

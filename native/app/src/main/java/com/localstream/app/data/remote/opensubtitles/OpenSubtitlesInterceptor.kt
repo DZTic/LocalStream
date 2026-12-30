@@ -1,5 +1,6 @@
 package com.localstream.app.data.remote.opensubtitles
 
+import com.localstream.app.BuildConfig
 import okhttp3.Interceptor
 import okhttp3.Response
 
@@ -22,6 +23,6 @@ class OpenSubtitlesInterceptor(
     }
 
     companion object {
-        const val USER_AGENT = "LocalStream v0.1"
+        const val USER_AGENT = "LocalStream v${BuildConfig.VERSION_NAME}"
     }
 }

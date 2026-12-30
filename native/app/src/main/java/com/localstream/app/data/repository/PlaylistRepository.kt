@@ -37,8 +37,27 @@ class PlaylistRepository(private val playlistDao: PlaylistDao) {
         return PlaylistInfo(id = entity.id, name = entity.name)
     }
 
+    /** Contenu actuel d'une liste, à passer à [restore] pour annuler une modification. */
+    suspend fun snapshot(playlistId: String): PlaylistWithItems? =
+        playlistDao.getPlaylistsWithItems().find { it.playlist.id == playlistId }
+
+    suspend fun restore(snapshot: PlaylistWithItems) {
+        playlistDao.upsertPlaylist(snapshot.playlist)
+        playlistDao.replaceItems(snapshot.playlist.id, snapshot.items)
+    }
+
     suspend fun deletePlaylist(playlistId: String) {
         playlistDao.deletePlaylist(playlistId)
+    }
+
+    /** Déplace un titre à la position [toIndex] de la liste. */
+    suspend fun moveInPlaylist(playlistId: String, videoName: String, toIndex: Int) {
+        val items = playlistDao.getItems(playlistId).sortedBy { it.position }.toMutableList()
+        val fromIndex = items.indexOfFirst { it.videoName == videoName }
+        if (fromIndex < 0) return
+        val item = items.removeAt(fromIndex)
+        items.add(toIndex.coerceIn(0, items.size), item)
+        playlistDao.replaceItems(playlistId, items.mapIndexed { index, moved -> moved.copy(position = index) })
     }
 
     suspend fun addToPlaylist(playlistId: String, videoName: String) {

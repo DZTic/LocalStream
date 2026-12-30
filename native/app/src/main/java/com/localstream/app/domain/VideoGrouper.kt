@@ -11,7 +11,7 @@ object VideoGrouper {
         whitelistedVideos: Set<String>
     ): List<VideoItem> {
         val filteredVideos = videos.filter { video ->
-            whitelistedVideos.contains(video.name) || !Formatters.isPersonalVideo(video.name, video.path, video.duration)
+            whitelistedVideos.contains(video.name) || !Formatters.isPersonalVideo(video.fileName, video.path, video.duration)
         }
 
         val (seriesMap, standaloneList) = partitionSeriesAndStandalone(filteredVideos)
@@ -28,12 +28,12 @@ object VideoGrouper {
         val standalone = mutableListOf<VideoItem>()
 
         videos.forEach { video ->
-            val match = VideoNameParser.SEASON_EPISODE_REGEX.find(video.name)
+            val match = VideoNameParser.SEASON_EPISODE_REGEX.find(video.fileName)
             if (match != null || !video.seriesName.isNullOrEmpty()) {
                 val updatedVideo = extractSeriesFields(video, match).let { ep ->
                     ep.copy(
                         cleanTitle = ep.cleanTitle ?: TitleCleaner.getCleanTitle(ep.name),
-                        resolution = ep.resolution.ifEmpty { Formatters.getResolution(ep.name) },
+                        resolution = ep.resolution.ifEmpty { Formatters.getResolution(ep.fileName) },
                         year = ep.year ?: TitleCleaner.extractYear(ep.name),
                     )
                 }
@@ -43,7 +43,7 @@ object VideoGrouper {
                 standalone.add(
                     video.copy(
                         cleanTitle = video.cleanTitle ?: TitleCleaner.getCleanTitle(video.name),
-                        resolution = video.resolution.ifEmpty { Formatters.getResolution(video.name) },
+                        resolution = video.resolution.ifEmpty { Formatters.getResolution(video.fileName) },
                         year = video.year ?: TitleCleaner.extractYear(video.name),
                     )
                 )
@@ -65,7 +65,7 @@ object VideoGrouper {
 
     private fun resolveSeriesName(video: VideoItem, match: MatchResult?): String {
         val sName = video.seriesName ?: if (match != null) {
-            video.name.substring(0, match.range.first)
+            video.fileName.substring(0, match.range.first)
                 .replace(SERIES_SEPARATORS_REGEX, " ")
                 .trim()
                 .replace(SERIES_TRAILING_DASH_SPACE_REGEX, "")

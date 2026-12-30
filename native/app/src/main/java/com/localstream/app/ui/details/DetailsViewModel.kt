@@ -6,8 +6,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.localstream.app.data.db.entity.PlaybackStateEntity
 import com.localstream.app.di.AppContainer
+import com.localstream.app.domain.PlaybackResolver
 import com.localstream.app.domain.TitleCleaner
 import com.localstream.app.domain.VideoUiSelectors
+import com.localstream.app.domain.model.AttachedSubtitle
 import com.localstream.app.domain.model.PlaylistInfo
 import com.localstream.app.domain.model.TmdbEpisode
 import com.localstream.app.domain.model.TmdbMetadata
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Immutable
 data class EpisodeUiState(
@@ -49,7 +52,19 @@ data class DetailsUiState(
     val isLoadingTmdb: Boolean = false,
     val tmdbError: String? = null,
     val refreshSuccess: Boolean = false,
-)
+) {
+    /** Titre dont l'affiche peut être corrigée : la série, ou le film en cours d'une saga. */
+    val correctableVideo: VideoItem?
+        get() = if (videoGroup?.isSeriesGroup == true && !videoGroup.isTvSeries) {
+            videoGroup.episodes?.let { films -> films.find { it.name == activeEpisodeName } ?: films.firstOrNull() }
+        } else {
+            videoGroup?.takeUnless { PlaybackResolver.isStreamUrl(it.name) }
+        }
+
+    /** False pour un titre de l'historique dont le fichier n'est plus sur l'appareil. */
+    val isPlayable: Boolean
+        get() = videoGroup == null || !videoGroup.episodes.isNullOrEmpty() || PlaybackResolver.sourceOf(videoGroup) != null
+}
 
 private data class TmdbRefreshFeedback(
     val isLoading: Boolean,
@@ -81,9 +96,17 @@ class DetailsViewModel(
 
     init {
         loadMetadata()
+        viewModelScope.launch {
+            container.tmdbRepository.matchCorrections.collect { corrected ->
+                val group = findVideoGroup(id, container.videoRepository.getGroupedVideos())
+                if (corrected.queryKey == VideoUiSelectors.metadataKey(group)) cachedMetadataFlow.value = corrected
+            }
+        }
     }
 
     private fun findVideoGroup(id: String, videos: List<VideoItem>): VideoItem {
+        // Une adresse ne doit pas être rapprochée d'un film local au nom proche.
+        if (PlaybackResolver.isStreamUrl(id)) return VideoItem(name = id, url = id)
         val clean = TitleCleaner.getCleanTitle(id)
         val rawVideos = container.videoRepository.getRawVideos()
         val isUrl = id.startsWith("http://") || id.startsWith("https://") ||
@@ -301,6 +324,19 @@ class DetailsViewModel(
                 progressPercent = 0,
             )
         }
+    }
+
+    /** Sous-titre choisi sur l'appareil pour [videoName]. [onResult] reçoit false si le fichier est inutilisable. */
+    fun importSubtitle(videoName: String, uri: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val subtitle = withContext(container.ioDispatcher) { container.subtitleImporter.importPicked(uri) }
+            if (subtitle != null) container.playbackPreferences.attachSubtitle(videoName, subtitle)
+            onResult(subtitle != null)
+        }
+    }
+
+    fun attachSubtitle(videoName: String, subtitle: AttachedSubtitle) {
+        viewModelScope.launch { container.playbackPreferences.attachSubtitle(videoName, subtitle) }
     }
 
     fun refreshTmdbMetadata() {

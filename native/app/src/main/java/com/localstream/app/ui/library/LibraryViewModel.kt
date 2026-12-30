@@ -24,6 +24,8 @@ import com.localstream.app.domain.model.VideoDisplayData
 import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.domain.model.VisibilityRules
 import java.io.IOException
+import java.net.ConnectException
+import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.FlowPreview
@@ -130,6 +132,7 @@ class LibraryViewModel(
         observeVideoVisibility()
         observeTmdbKey()
         observeSearchQuery()
+        observeMatchCorrections()
     }
 
     // -------- Pipeline scan + métadonnées --------
@@ -149,6 +152,11 @@ class LibraryViewModel(
                 // Lecture chiffrée (Keystore, ~65 ms au premier accès) en parallèle du scan :
                 // la clé ne sert qu'après la publication du catalogue.
                 val hasKeyDeferred = async(ioDispatcher) { settingsRepository.getTmdbApiKey().isNotBlank() }
+                // Avant le scan : les sagas et affiches déjà connues sont dans le premier affichage.
+                val cached = loadCachedMetadata()
+                if (cached.isNotEmpty()) {
+                    withContext(computationDispatcher) { _uiState.update { it.withMetadataUpdate(cached) } }
+                }
 
                 val grouped = withContext(ioDispatcher) {
                     videoRepository.scanAndLoad(
@@ -158,20 +166,12 @@ class LibraryViewModel(
                         rules = rules,
                         forceRefresh = forceRefresh,
                         onInitialContent = ::publishScanPreview,
-                    )
+                    ).also { watchStateRepository.adoptLegacyNames(videoRepository.getRawVideos()) }
                 }
                 publishVideos(grouped)
 
                 val hasKey = hasKeyDeferred.await()
                 _uiState.update { it.copy(hasTmdbKey = hasKey) }
-
-                // Cache Room / Mémoire en un seul appel global : affichage immédiat en RAM
-                val cached = loadCachedMetadata()
-                if (cached.isNotEmpty()) {
-                    withContext(computationDispatcher) {
-                        _uiState.update { it.withMetadataUpdate(cached) }
-                    }
-                }
 
                 if (hasKey) startEnrichment()
             } finally {
@@ -201,7 +201,7 @@ class LibraryViewModel(
             previous?.cancelAndJoin()
             _uiState.update { it.copy(isFetchingMetadata = true, metadataError = null) }
             try {
-                enrichAndRegroup(videoRepository.getGroupedVideos())
+                enrichAndRegroup()
             } finally {
                 _uiState.update { it.copy(isFetchingMetadata = false) }
             }
@@ -237,21 +237,32 @@ class LibraryViewModel(
         }
 
     /**
-     * Enrichit via le réseau (par paquets, mises à jour progressives), puis
-     * regroupe les films en sagas grâce aux collections TMDB (2ᵉ passe de
-     * regroupement, comme le web qui groupe après récupération des métadonnées).
+     * Enrichit via le réseau, en regroupant les films en sagas au fur et à mesure, puis met à jour
+     * ce qui est déjà affiché mais trop ancien ou incomplet.
      */
-    private suspend fun enrichAndRegroup(grouped: List<VideoItem>) {
-        fetchMetadataIntoState(grouped)
+    private suspend fun enrichAndRegroup() {
+        regroupIfChanged()
+        fetchMetadataIntoState(withoutMetadata(videoRepository.getGroupedVideos()))
+        // Les sagas formées entre-temps ont leur propre affiche.
+        regroupIfChanged()
+        fetchMetadataIntoState(withoutMetadata(videoRepository.getGroupedVideos()))
 
-        if (movieCollections().isEmpty()) return
-
-        val regrouped = regroupWithCurrentRules()
-        if (regrouped.map { it.name } != _uiState.value.videos.map { it.name }) {
-            publishVideos(regrouped)
-            // Enrichit les nouveaux groupes (sagas) absents de la map.
-            fetchMetadataIntoState(regrouped)
+        val videos = videoRepository.getGroupedVideos()
+        fetchMetadataIntoState(withContext(ioDispatcher) { tmdbRepository.findExpired(videos) }, isUpdate = true)
+        withContext(ioDispatcher) {
+            videos.filter { it.isTvSeries }.forEach { tmdbRepository.fetchMissingEpisodes(it) }
         }
+    }
+
+    private suspend fun regroupIfChanged() {
+        if (movieCollections().isEmpty()) return
+        val regrouped = regroupWithCurrentRules()
+        if (regrouped.map { it.name } != _uiState.value.videos.map { it.name }) publishVideos(regrouped)
+    }
+
+    private fun withoutMetadata(videos: List<VideoItem>): List<VideoItem> {
+        val currentMeta = _uiState.value.metadata
+        return videos.filter { VideoUiSelectors.metadataKey(it) !in currentMeta }
     }
 
     private fun movieCollections(): Map<String, MovieCollection> =
@@ -285,18 +296,14 @@ class LibraryViewModel(
      * Récupère les métadonnées par paquets en tâche de fond et débounce/accumule
      * les émissions d'état pour éviter de reconstruire l'arbre UI et d'inonder
      * le thread principal pendant le scroll initial.
-     * Ignore les vidéos qui ont déjà leurs métadonnées en mémoire.
+     * [isUpdate] : les vidéos ont déjà des métadonnées, un échec n'est donc pas signalé.
      */
-    private suspend fun fetchMetadataIntoState(videos: List<VideoItem>) {
-        val currentMeta = _uiState.value.metadata
-        val missingVideos = videos.filter { video ->
-            VideoUiSelectors.metadataKey(video) !in currentMeta
-        }
-        if (missingVideos.isEmpty()) return
+    private suspend fun fetchMetadataIntoState(videos: List<VideoItem>, isUpdate: Boolean = false) {
+        if (videos.isEmpty()) return
 
         coroutineScope {
             val results = Channel<TmdbMetadata>(metadataChunkSize)
-            val remaining = ConcurrentLinkedQueue(missingVideos.distinctBy(VideoUiSelectors::metadataKey))
+            val remaining = ConcurrentLinkedQueue(videos.distinctBy(VideoUiSelectors::metadataKey))
             launch {
                 try {
                     coroutineScope {
@@ -305,13 +312,10 @@ class LibraryViewModel(
                                 while (true) {
                                     val video = remaining.poll() ?: break
                                     val result = withContext(ioDispatcher) {
-                                        tmdbRepository.fetchMetadataForVideo(video)
+                                        tmdbRepository.fetchMetadataForVideo(video, forceRefresh = isUpdate)
                                     }
                                     result.onSuccess { results.send(it) }
-                                    val error = result.exceptionOrNull()?.toMetadataError()
-                                    if (error != null) reportMetadataError(error)
-                                    // Clé refusée : toutes les requêtes suivantes échoueraient aussi.
-                                    if (error == MetadataError.INVALID_KEY) remaining.clear()
+                                    result.onFailure { if (isFatalFailure(it, isUpdate)) remaining.clear() }
                                 }
                             }
                         }
@@ -332,6 +336,7 @@ class LibraryViewModel(
                 withContext(computationDispatcher) {
                     _uiState.update { it.withMetadataUpdate(additionsToEmit) }
                 }
+                if (additionsToEmit.values.any { it.collectionId != null }) regroupIfChanged()
             }
         }
     }
@@ -340,6 +345,13 @@ class LibraryViewModel(
         is TmdbAuthException -> MetadataError.INVALID_KEY
         is IOException, is HttpException -> MetadataError.UNREACHABLE
         else -> null // Titre inconnu de TMDB : rien à signaler.
+    }
+
+    /** Signale l'échec ; true si les requêtes suivantes échoueraient aussi (clé refusée, téléphone hors ligne). */
+    private fun isFatalFailure(cause: Throwable, isUpdate: Boolean): Boolean {
+        val error = cause.toMetadataError()
+        if (error != null && !isUpdate) reportMetadataError(error)
+        return error == MetadataError.INVALID_KEY || cause is UnknownHostException || cause is ConnectException
     }
 
     private fun reportMetadataError(error: MetadataError) {
@@ -398,8 +410,20 @@ class LibraryViewModel(
                     if (videoRepository.getRawVideos().isEmpty()) return@collectLatest
                     val regrouped = regroupWithCurrentRules()
                     publishVideos(regrouped)
-                    if (_uiState.value.hasTmdbKey == true) fetchMetadataIntoState(regrouped)
+                    if (_uiState.value.hasTmdbKey == true) fetchMetadataIntoState(withoutMetadata(regrouped))
                 }
+        }
+    }
+
+    /** Un film corrigé depuis sa fiche peut changer d'affiche, mais aussi de saga. */
+    private fun observeMatchCorrections() {
+        viewModelScope.launch {
+            tmdbRepository.matchCorrections.collect { metadata ->
+                withContext(computationDispatcher) {
+                    _uiState.update { it.withMetadataUpdate(mapOf(metadata.queryKey to metadata)) }
+                }
+                if (videoRepository.getRawVideos().isNotEmpty()) publishVideos(regroupWithCurrentRules())
+            }
         }
     }
 
@@ -548,8 +572,6 @@ class LibraryViewModel(
 
     companion object {
         const val DEFAULT_METADATA_CHUNK_SIZE = 8
-        const val WIFI_METADATA_CHUNK_SIZE = 16
-        const val MOBILE_METADATA_CHUNK_SIZE = 4
         const val METADATA_EMIT_DEBOUNCE_MS = 300L
         private const val SEARCH_DEBOUNCE_MS = 250L
         private const val TMDB_KEY_SETTLE_MS = 1_000L

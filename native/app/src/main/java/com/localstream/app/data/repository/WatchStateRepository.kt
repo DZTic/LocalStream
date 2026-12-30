@@ -4,6 +4,7 @@ import com.localstream.app.data.db.dao.PlaybackStateDao
 import com.localstream.app.data.db.dao.WatchedItemDao
 import com.localstream.app.data.db.entity.PlaybackStateEntity
 import com.localstream.app.data.db.entity.WatchedItemEntity
+import com.localstream.app.domain.VideoNameParser
 import com.localstream.app.domain.model.VideoItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -43,6 +44,10 @@ class WatchStateRepository(
 
     suspend fun getWatchedMap(): Map<String, Boolean> =
         watchedItemDao.getAllWatchedItems().associate { it.name to it.watched }
+
+    /** Date de visionnage de chaque vidéo vue. */
+    suspend fun getWatchedDates(): Map<String, Long> =
+        watchedItemDao.getAllWatchedItems().filter { it.watched }.associate { it.name to it.watchedAt }
 
     suspend fun getWatched(name: String): Boolean =
         watchedItemDao.findByName(name)?.watched ?: false
@@ -164,6 +169,40 @@ class WatchStateRepository(
         playbackStateDao.deleteByName(videoName)
     }
 
+    /**
+     * L'état des épisodes « 01 - Pilot.mkv » était enregistré sous ce seul nom, commun à toutes les
+     * séries. Il est recopié une fois sous leur nouvel identifiant (voir VideoNameParser.videoId).
+     */
+    suspend fun adoptLegacyNames(videos: List<VideoItem>) {
+        val currentNames = videos.mapTo(HashSet()) { it.name }
+        val episodesByLegacyName = videos
+            .filter { it.name == VideoNameParser.videoId(it.fileName, it.path) && it.fileName !in currentNames }
+            .groupBy({ it.fileName }, { it.name })
+        if (episodesByLegacyName.isEmpty()) return
+
+        for (item in watchedItemDao.getAllWatchedItems()) {
+            val names = episodesByLegacyName[item.name] ?: continue
+            watchedItemDao.upsertAll(names.map { item.copy(name = it) })
+            watchedItemDao.deleteByName(item.name)
+        }
+        for (state in playbackStateDao.getAll()) {
+            val names = episodesByLegacyName[state.name] ?: continue
+            playbackStateDao.upsertAll(names.map { state.copy(name = it) })
+            playbackStateDao.deleteByName(state.name)
+        }
+    }
+
+    /** État de visionnage de [names], à passer à [restore] pour annuler une suppression. */
+    suspend fun snapshot(names: Set<String>) = WatchStateSnapshot(
+        watched = watchedItemDao.getAllWatchedItems().filter { it.name in names },
+        playback = playbackStateDao.getAll().filter { it.name in names },
+    )
+
+    suspend fun restore(snapshot: WatchStateSnapshot) {
+        watchedItemDao.upsertAll(snapshot.watched)
+        playbackStateDao.upsertAll(snapshot.playback)
+    }
+
     suspend fun clearHistory() {
         watchedItemDao.deleteAll()
         playbackStateDao.deleteAll()
@@ -187,3 +226,8 @@ class WatchStateRepository(
         }
     }
 }
+
+data class WatchStateSnapshot(
+    val watched: List<WatchedItemEntity>,
+    val playback: List<PlaybackStateEntity>,
+)

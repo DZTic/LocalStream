@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.localstream.app.ui.theme.AppIcons
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc800
@@ -84,7 +85,7 @@ fun TopPlayerBar(
             ) {
                 Text(
                     text = "2.0x >>",
-                    color = Red600,
+                    color = Red400,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 )

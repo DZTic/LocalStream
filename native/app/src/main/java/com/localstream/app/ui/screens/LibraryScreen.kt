@@ -19,9 +19,9 @@ import com.localstream.app.ui.components.RefreshableBox
 import com.localstream.app.ui.components.TopBar
 import com.localstream.app.ui.components.VideoGrid
 import com.localstream.app.ui.library.LibraryUiState
-import com.localstream.app.ui.theme.Red600
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.White
-import com.localstream.app.ui.theme.Zinc500
+import com.localstream.app.ui.theme.Zinc400
 
 /**
  * Écran Bibliothèque (Phase 7, réf. `LibraryScreen.tsx` + `FilterBar.tsx`) :
@@ -76,7 +76,7 @@ fun LibraryScreen(
                 } else {
                     "Aucun résultat correspondant à ces filtres."
                 },
-                color = Zinc500,
+                color = Zinc400,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
                     .padding(32.dp)
@@ -88,7 +88,7 @@ fun LibraryScreen(
                     enabled = !uiState.isScanning,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 ) {
-                    Text(text = "Analyser à nouveau", color = Red600, fontWeight = FontWeight.Bold)
+                    Text(text = "Analyser à nouveau", color = Red400, fontWeight = FontWeight.Bold)
                 }
             }
         } else {

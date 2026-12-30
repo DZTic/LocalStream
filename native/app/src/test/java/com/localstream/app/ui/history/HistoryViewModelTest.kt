@@ -25,6 +25,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -297,6 +298,11 @@ class HistoryViewModelTest {
 
         assertTrue(watchedDao.items.value.none { it.name == "BB.S01E01.mkv" })
         assertTrue(playbackDao.items.value.none { it.name == "BB.S01E02.mkv" })
+
+        viewModel.undoableActions.first().undo()
+        advanceUntilIdle()
+        assertTrue(watchedDao.items.value.any { it.name == "BB.S01E01.mkv" && it.watched })
+        assertTrue(playbackDao.items.value.any { it.name == "BB.S01E02.mkv" && it.positionMs == 1000L })
     }
 
     private class DummyContainer(

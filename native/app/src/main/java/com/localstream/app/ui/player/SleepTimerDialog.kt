@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc800
@@ -54,7 +55,7 @@ fun SleepTimerDialog(
                     val secs = remainingSeconds % SECONDS_PER_MINUTE
                     Text(
                         text = "Arrêt prévu dans %02d:%02d".format(mins, secs),
-                        color = Red600,
+                        color = Red400,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                     )

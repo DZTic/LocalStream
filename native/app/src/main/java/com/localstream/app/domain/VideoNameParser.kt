@@ -11,12 +11,33 @@ object VideoNameParser {
     /** Suffixes entre le nom de la vidéo et l'extension : « .fr », « .fr.forced »… */
     private val SUBTITLE_SUFFIX_REGEX = Regex("(\\.[a-z][a-z_-]*)*")
 
-    val SEASON_EPISODE_REGEX = Regex("[sS](\\d+)(\\s*)[eE](\\d+)|(\\d+)(\\s*)x(\\d+)")
-    private val SEASON_FOLDER_REGEX = Regex("Saison\\s*(\\d+)|Season\\s*(\\d+)|S(\\d+)", RegexOption.IGNORE_CASE)
+    /** `S01E05` ou `1x05`, mais ni une définition (`1920x1080`) ni un codec (`5.1x264`). */
+    val SEASON_EPISODE_REGEX = Regex(
+        "[sS](\\d+)(\\s*)[eE](\\d+)|(?<![\\p{L}\\d])(\\d{1,2})()[xX](?!26[45])(\\d{2,3})(?![\\p{L}\\d])",
+    )
+
+    /** « Saison 1 », « S01 », « Breaking Bad - Season 2 », mais pas « Films2023 ». */
+    private val SEASON_FOLDER_REGEX = Regex(
+        "^(?:(.*?)[\\s._-]*(?<!\\p{L})(?:Saison|Season)[\\s._-]*|S)(\\d{1,2})(?!\\d)(?:[\\s._-].*)?$",
+        RegexOption.IGNORE_CASE,
+    )
     private val EXTENSION_DOT_WORD_REGEX = Regex("\\.\\w+$")
     private val SERIES_SEPARATORS_REGEX = Regex("[\\.\\-_/\\\\\\[\\]\\(\\)]")
     private val SERIES_TRAILING_DASH_SPACE_REGEX = Regex("[\\s\\-]+$")
     private val LEADING_DIGITS_REGEX = Regex("^(\\d+)")
+
+    /**
+     * Identifiant d'une vidéo : son nom de fichier, qui survit à un déplacement. Un épisode nommé
+     * d'après son seul numéro (« 01 - Pilot.mkv ») y ajoute les dossiers de sa série et de sa saison.
+     */
+    fun videoId(fileName: String, path: String): String {
+        if (SEASON_EPISODE_REGEX.containsMatchIn(fileName) || !isInSeasonFolder(path)) return fileName
+        return parentFolder(path).split('/').takeLast(2).joinToString("/") + "/$fileName"
+    }
+
+    /** Nom de fichier contenu dans un identifiant de vidéo (voir [videoId]). */
+    fun fileName(videoId: String): String =
+        if ('/' in videoId && VIDEO_EXT_REGEX.containsMatchIn(videoId)) videoId.substringAfterLast('/') else videoId
 
     fun videoBaseName(fileName: String): String =
         fileName.replace(EXTENSION_DOT_WORD_REGEX, "").lowercase()
@@ -44,25 +65,19 @@ object VideoNameParser {
     }
 
     private fun parseFolderSeriesInfo(fileName: String, fullPath: String?): SeriesInfo {
-        val pathParts = (fullPath ?: "").split('/').filter { it.isNotEmpty() }
-        if (pathParts.size >= 2) {
-            val lastFolder = pathParts[pathParts.size - 2]
-            val sMatch = SEASON_FOLDER_REGEX.find(lastFolder)
-            if (sMatch != null) {
-                val sVal = sMatch.groupValues[1].ifEmpty {
-                    sMatch.groupValues[2].ifEmpty { sMatch.groupValues[3] }
-                }
-                val seriesName = if (pathParts.size >= 3) pathParts[pathParts.size - 3] else "Série Inconnue"
-                val epMatch = LEADING_DIGITS_REGEX.find(fileName)
-                return SeriesInfo(
-                    seriesName = seriesName,
-                    season = sVal.toIntOrNull(),
-                    episode = epMatch?.groupValues?.get(1)?.toIntOrNull()
-                )
-            }
-        }
-        return SeriesInfo()
+        val folders = parentFolder(fullPath.orEmpty()).split('/').filter { it.isNotEmpty() }
+        val match = folders.lastOrNull()?.let(SEASON_FOLDER_REGEX::find) ?: return SeriesInfo()
+        val seriesName = match.groupValues[1].ifEmpty { folders.getOrNull(folders.size - 2) ?: "Série Inconnue" }
+        return SeriesInfo(
+            seriesName = seriesName,
+            season = match.groupValues[2].toIntOrNull(),
+            episode = LEADING_DIGITS_REGEX.find(fileName)?.groupValues?.get(1)?.toIntOrNull(),
+        )
     }
+
+    /** True si le dossier de [path] est celui d'une saison. */
+    fun isInSeasonFolder(path: String): Boolean =
+        SEASON_FOLDER_REGEX.containsMatchIn(parentFolder(path).substringAfterLast('/'))
 
     /**
      * Suffixe de langue d'un sous-titre portant le même nom que la vidéo : « fr » pour

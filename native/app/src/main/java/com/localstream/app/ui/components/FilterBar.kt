@@ -1,7 +1,6 @@
 package com.localstream.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -31,6 +30,7 @@ import com.localstream.app.domain.model.ResolutionFilter
 import com.localstream.app.domain.model.SortBy
 import com.localstream.app.domain.model.TmdbGenre
 import com.localstream.app.ui.theme.White
+import com.localstream.app.ui.theme.Zinc400
 import com.localstream.app.ui.theme.Zinc500
 import com.localstream.app.ui.theme.Zinc900
 
@@ -102,6 +102,7 @@ private fun <T> FilterMenuChip(
     var expanded by remember { mutableStateOf(false) }
 
     Surface(
+        onClick = { expanded = true },
         shape = CircleShape,
         color = Zinc900.copy(alpha = 0.9f),
         border = BorderStroke(1.dp, Zinc500.copy(alpha = 0.4f)),
@@ -109,12 +110,11 @@ private fun <T> FilterMenuChip(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clickable { expanded = true }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Text(
                 text = "$label : ",
-                color = Zinc500,
+                color = Zinc400,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
             )
@@ -128,7 +128,7 @@ private fun <T> FilterMenuChip(
             Icon(
                 imageVector = Icons.Filled.ArrowDropDown,
                 contentDescription = null,
-                tint = Zinc500,
+                tint = Zinc400,
                 modifier = Modifier.size(18.dp),
             )
         }

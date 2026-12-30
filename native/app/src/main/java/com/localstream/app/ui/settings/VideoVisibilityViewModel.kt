@@ -70,7 +70,7 @@ class VideoVisibilityViewModel(
         path = video.path.ifEmpty { video.url },
         folder = VideoNameParser.parentFolder(video.path).substringAfterLast('/'),
         durationSec = video.duration,
-        isAutoHidden = Formatters.isPersonalVideo(video.name, video.path, video.duration),
+        isAutoHidden = Formatters.isPersonalVideo(video.fileName, video.path, video.duration),
     )
 
     companion object {

@@ -41,4 +41,15 @@
     <string name="settings_tmdb_key_valid">Clé API valide !</string>
     <string name="settings_tmdb_key_invalid">Clé API TMDB invalide</string>
     <string name="settings_login_failed">"&#201;chec de connexion"</string>
+    <string name="settings_player_none_found">"Aucun lecteur vidéo n'a été trouvé. Installez VLC, MX Player ou un autre lecteur."</string>
+
+    <string name="about_title">À propos</string>
+    <string name="about_version">LocalStream %1$s</string>
+    <!-- Mention demandée par TMDB, dans sa langue d'origine puis traduite. -->
+    <string name="about_tmdb_notice">"This product uses the TMDB API but is not endorsed or certified by TMDB.\n\nLes affiches, résumés et dates viennent de TMDB, qui n'approuve ni ne certifie cette application."</string>
+    <string name="about_opensubtitles_notice">Les sous-titres en ligne viennent d\'OpenSubtitles.com.</string>
+    <string name="about_privacy_title">Confidentialité</string>
+    <string name="about_privacy_text">"LocalStream n'a ni serveur, ni publicité, ni mesure d'audience. Vos vidéos ne quittent jamais votre téléphone.\n\nCe qui est envoyé, seulement si vous avez saisi une clé API :\n• à TMDB : les titres déduits du nom de vos fichiers, pour trouver affiches et résumés ;\n• à OpenSubtitles : les titres que vous recherchez et votre identifiant et votre mot de passe OpenSubtitles.\n\nComme pour tout site, ces services voient aussi votre adresse IP. Une vidéo ouverte par son adresse est demandée directement à son serveur ; cette adresse n'est envoyée ni à TMDB ni à OpenSubtitles.\n\nL'historique, les listes et les réglages sont enregistrés sur le téléphone. Si la sauvegarde Android est active, ils sont copiés dans votre compte Google, sans vos clés ni votre mot de passe. Pour tout effacer : réglages système de l'application, puis « Effacer les données »."</string>
+    <string name="about_licenses_title">Licences</string>
+    <string name="about_licenses_text">"LocalStream est distribué sous licence MIT.\n\nIl utilise ces bibliothèques, toutes sous licence Apache 2.0 :\n• AndroidX (Compose, Material 3, Navigation, Room, DataStore, Media3, Security)\n• Kotlin, kotlinx.coroutines, kotlinx.serialization\n• OkHttp et Retrofit\n• Coil\n\nTexte de la licence : apache.org/licenses/LICENSE-2.0\n\nLe tracé du logo TMDB vient de Simple Icons (CC0). TMDB et son logo sont des marques de leur propriétaire."</string>
 </resources>

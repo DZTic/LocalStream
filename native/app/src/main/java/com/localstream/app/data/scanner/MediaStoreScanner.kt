@@ -46,6 +46,8 @@ class MediaStoreScanner(
             MediaStore.Video.Media.DURATION,
             MediaStore.Video.Media.DATE_MODIFIED,
             MediaStore.Video.Media.MIME_TYPE,
+            MediaStore.Video.Media.WIDTH,
+            MediaStore.Video.Media.HEIGHT,
         )
 
         var offset = 0
@@ -106,6 +108,8 @@ class MediaStoreScanner(
                 dur = c.getColumnIndex(MediaStore.Video.Media.DURATION),
                 date = c.getColumnIndex(MediaStore.Video.Media.DATE_MODIFIED),
                 mime = c.getColumnIndex(MediaStore.Video.Media.MIME_TYPE),
+                width = c.getColumnIndex(MediaStore.Video.Media.WIDTH),
+                height = c.getColumnIndex(MediaStore.Video.Media.HEIGHT),
             )
             while (c.moveToNext()) {
                 rowsInBatch++
@@ -158,12 +162,12 @@ class MediaStoreScanner(
     }
 
     private fun parseVideoFromCursor(c: Cursor, idx: VideoCursorIndices): VideoItem? {
-        val id = if (idx.id >= 0) c.getLong(idx.id) else 0L
+        val id = c.longOrZero(idx.id)
         val path = if (idx.data >= 0) c.getString(idx.data) ?: "" else ""
         val name = if (idx.name >= 0) c.getString(idx.name) ?: File(path).name else File(path).name
-        val size = if (idx.size >= 0) c.getLong(idx.size) else 0L
-        val durationMs = if (idx.dur >= 0) c.getLong(idx.dur) else 0L
-        val lastModifiedSec = if (idx.date >= 0) c.getLong(idx.date) else 0L
+        val size = c.longOrZero(idx.size)
+        val durationMs = c.longOrZero(idx.dur)
+        val lastModifiedSec = c.longOrZero(idx.date)
         val mimeType = if (idx.mime >= 0) c.getString(idx.mime) ?: "video/mp4" else "video/mp4"
 
         if (name.isEmpty() || !VideoNameParser.VIDEO_EXT_REGEX.containsMatchIn(name)) return null
@@ -176,6 +180,11 @@ class MediaStoreScanner(
             path = path,
             lastModified = if (lastModifiedSec > 0) lastModifiedSec * 1000L else System.currentTimeMillis(),
             duration = durationMs / 1000L,
+            mediaStoreId = id.takeIf { it > 0L },
+            resolution = Formatters.getResolution(
+                width = c.longOrZero(idx.width).toInt(),
+                height = c.longOrZero(idx.height).toInt(),
+            ),
         )
     }
 
@@ -187,11 +196,12 @@ class MediaStoreScanner(
         if (Formatters.isInPersonalFolder(video.path)) return video
         val seriesInfo = VideoNameParser.parseSeriesInfo(video.name, video.path)
         return video.copy(
+            name = VideoNameParser.videoId(video.name, video.path),
             seriesName = seriesInfo.seriesName,
             season = seriesInfo.season,
             episode = seriesInfo.episode,
             cleanTitle = TitleCleaner.getCleanTitle(video.name),
-            resolution = Formatters.getResolution(video.name),
+            resolution = video.resolution.ifEmpty { Formatters.getResolution(video.name) },
             year = TitleCleaner.extractYear(video.name),
         )
     }
@@ -201,7 +211,7 @@ class MediaStoreScanner(
         if (folder.isEmpty()) return emptyList()
         // MediaStore donne accès aux fichiers des autres apps ; le dossier, à ceux qu'il n'a pas indexés.
         return (querySubtitles(video, folder) + listSubtitleFiles(folder))
-            .filter { it.folder == folder && VideoNameParser.subtitleSuffix(it.name, video.name) != null }
+            .filter { it.folder == folder && VideoNameParser.subtitleSuffix(it.name, video.fileName) != null }
             .distinctBy { it.name }
             .sortedBy { it.name }
     }
@@ -212,7 +222,7 @@ class MediaStoreScanner(
             arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DATA),
             "${MediaStore.Files.FileColumns.DATA} LIKE ? AND ${MediaStore.Files.FileColumns.SIZE} > 0",
             // Nom d'origine, pas en minuscules : LIKE ne rapproche pas « É » et « é ».
-            arrayOf("$folder/${video.name.substringBeforeLast('.')}%"),
+            arrayOf("$folder/${video.fileName.substringBeforeLast('.')}%"),
             null,
         ) ?: return emptyList()
         return cursor.use { c ->
@@ -260,7 +270,7 @@ class MediaStoreScanner(
                     val resolution = Formatters.getResolution(file.name)
                     VideoItem(
                         url = "file://${file.absolutePath}",
-                        name = file.name,
+                        name = VideoNameParser.videoId(file.name, file.absolutePath),
                         type = "video/${file.extension}",
                         size = file.length(),
                         path = file.absolutePath,
@@ -292,6 +302,8 @@ class MediaStoreScanner(
     }
 }
 
+private fun Cursor.longOrZero(index: Int): Long = if (index >= 0) getLong(index) else 0L
+
 private data class VideoCursorIndices(
     val id: Int,
     val data: Int,
@@ -299,5 +311,7 @@ private data class VideoCursorIndices(
     val size: Int,
     val dur: Int,
     val date: Int,
-    val mime: Int
+    val mime: Int,
+    val width: Int,
+    val height: Int,
 )

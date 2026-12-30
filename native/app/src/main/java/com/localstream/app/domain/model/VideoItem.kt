@@ -1,10 +1,12 @@
 package com.localstream.app.domain.model
 
 import androidx.compose.runtime.Immutable
+import com.localstream.app.domain.VideoNameParser
 
 @Immutable
 data class VideoItem(
     val url: String = "",
+    /** Identifiant unique : le nom de fichier, précédé de dossiers s'il ne suffit pas. */
     val name: String,
     val type: String = "video/mp4",
     val path: String = "",
@@ -23,6 +25,8 @@ data class VideoItem(
     val cleanTitle: String? = null,
     val resolution: String = "",
     val year: Int? = null,
-    /** ID MediaStore : null si inconnu. Sert à fiabiliser la clé d'identité à terme. */
+    /** ID MediaStore : null si inconnu. */
     val mediaStoreId: Long? = null,
-)
+) {
+    val fileName: String get() = VideoNameParser.fileName(name)
+}

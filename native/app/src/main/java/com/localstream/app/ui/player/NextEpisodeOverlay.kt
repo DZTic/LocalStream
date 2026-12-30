@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.localstream.app.domain.model.VideoItem
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc800
@@ -63,7 +64,7 @@ fun NextEpisodeOverlay(
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = if (isAutoPlayEnabled) "$label dans $countdown s" else label,
-                color = Red600,
+                color = Red400,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
             )

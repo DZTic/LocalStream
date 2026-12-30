@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.localstream.app.domain.model.SubtitleInfo
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc800
@@ -56,8 +57,10 @@ fun SubtitlePickerSheet(
     onSearch: (String) -> Unit,
     onDownload: (String, (File) -> Unit) -> Unit,
     onPickLocal: () -> Unit,
-    onSubtitleSelected: (String) -> Unit,
+    onSubtitleSelected: (SubtitleInfo, File) -> Unit,
     onDismiss: () -> Unit,
+    /** Épisode concerné, pour une série. */
+    targetLabel: String? = null,
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -76,6 +79,9 @@ fun SubtitlePickerSheet(
                 fontWeight = FontWeight.Bold,
                 color = White,
             )
+            targetLabel?.let {
+                Text(text = "Pour $it", color = White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium)
+            }
             Spacer(modifier = Modifier.height(12.dp))
 
             TabRow(
@@ -92,12 +98,12 @@ fun SubtitlePickerSheet(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("OpenSubtitles", color = if (selectedTab == 0) Red600 else White) },
+                    text = { Text("OpenSubtitles", color = if (selectedTab == 0) Red400 else White) },
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Local / SAF", color = if (selectedTab == 1) Red600 else White) },
+                    text = { Text("Sur l'appareil", color = if (selectedTab == 1) Red400 else White) },
                 )
             }
 
@@ -135,7 +141,7 @@ fun SubtitlePickerSheet(
                         CircularProgressIndicator(color = Red600)
                     }
                 } else if (uiState.error != null) {
-                    Text(text = uiState.error, color = Red600, style = MaterialTheme.typography.bodyMedium)
+                    Text(text = uiState.error, color = Red400, style = MaterialTheme.typography.bodyMedium)
                 } else if (uiState.searchResults.isEmpty()) {
                     Text(
                         text = "Aucun sous-titre trouvé.",
@@ -151,7 +157,7 @@ fun SubtitlePickerSheet(
                         items(uiState.searchResults, key = { it.id }) { item ->
                             SubtitleItemRow(item = item, onDownload = {
                                 onDownload(item.id) { file ->
-                                    onSubtitleSelected(file.absolutePath)
+                                    onSubtitleSelected(item, file)
                                     onDismiss()
                                 }
                             })

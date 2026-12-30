@@ -17,6 +17,8 @@ data class TmdbMetadata(
     val mediaType: String? = null,
     val collectionId: Long? = null,
     val collectionName: String? = null,
+    /** Choisi par l'utilisateur (« Corriger la correspondance ») : jamais remplacé par une recherche. */
+    val isManual: Boolean = false,
 ) {
     fun posterUrl(): String? = posterPath?.let {
         if (it.startsWith("http")) it else "https://image.tmdb.org/t/p/w342$it"

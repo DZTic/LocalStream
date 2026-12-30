@@ -1,8 +1,5 @@
 package com.localstream.app.ui.screens
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -28,9 +25,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.localstream.app.ui.permission.StoragePermissions
+import com.localstream.app.ui.permission.openAppSettings
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
-import com.localstream.app.ui.theme.Zinc500
+import com.localstream.app.ui.theme.Zinc400
 import com.localstream.app.ui.theme.Zinc800
 
 /**
@@ -76,7 +74,7 @@ fun PermissionScreen(
         )
         Text(
             text = "LocalStream a besoin d'accéder à vos dossiers pour scanner et afficher vos vidéos. Veuillez accorder les permissions nécessaires pour continuer.",
-            color = Zinc500,
+            color = Zinc400,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = 24.dp),
@@ -96,13 +94,7 @@ fun PermissionScreen(
             )
         }
         OutlinedButton(
-            onClick = {
-                val intent = Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", context.packageName, null),
-                )
-                context.startActivity(intent)
-            },
+            onClick = { openAppSettings(context) },
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -112,8 +104,8 @@ fun PermissionScreen(
         }
         Text(
             text = "Si la demande n'apparaît plus, activez la permission dans les réglages système.",
-            color = Zinc500.copy(alpha = 0.6f),
-            fontSize = 10.sp,
+            color = Zinc400,
+            fontSize = 12.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 16.dp),
         )

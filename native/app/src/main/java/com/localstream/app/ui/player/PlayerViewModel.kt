@@ -1,6 +1,7 @@
 package com.localstream.app.ui.player
 
-import java.net.URLDecoder
+import java.io.File
+import java.net.URI
 import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.lifecycle.ViewModel
@@ -8,7 +9,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.localstream.app.data.db.entity.PlaybackStateEntity
 import com.localstream.app.di.AppContainer
+import com.localstream.app.domain.PlaybackResolver
 import com.localstream.app.domain.VideoNameParser
+import com.localstream.app.domain.VideoUiSelectors
+import com.localstream.app.domain.model.AttachedSubtitle
+import com.localstream.app.domain.model.PlaybackPreferences
+import com.localstream.app.domain.model.TrackChoice
 import com.localstream.app.domain.model.VideoItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -49,6 +55,8 @@ data class AudioTrackUiState(
     val label: String,
     val language: String? = null,
     val isSelected: Boolean = false,
+    /** False si l'appareil n'a pas de décodeur pour cette piste. */
+    val isSupported: Boolean = true,
 )
 
 data class SubtitleTrackUiState(
@@ -58,7 +66,12 @@ data class SubtitleTrackUiState(
     val isSelected: Boolean = false,
     val isExternal: Boolean = false,
     val uriString: String? = null,
+    /** Traduit seulement les passages en langue étrangère : affiché même sans sous-titres. */
+    val isForced: Boolean = false,
 )
+
+/** Information affichée sur la vidéo sans l'interrompre. */
+data class PlayerNotice(val text: String, val offersExternalPlayer: Boolean = false)
 
 enum class RippleSide {
     LEFT,
@@ -91,11 +104,17 @@ data class PlayerUiState(
     val isEnded: Boolean = false,
     val isNextVideoPromptDismissed: Boolean = false,
     val isAutoPlayNextEnabled: Boolean = true,
-    val playerMode: String = "internal",
-    val selectedExternalPlayer: String = "",
     val initialPositionMs: Long = 0L,
     val isBuffering: Boolean = false,
     val errorMessage: String? = null,
+    /** Détail technique de l'erreur, affiché en second plan. */
+    val errorDetail: String? = null,
+    val notice: PlayerNotice? = null,
+    val isImportingSubtitle: Boolean = false,
+    val subtitleScale: Float = 1f,
+    /** Titre et affiche transmis au système (casque, montre, écran de verrouillage). */
+    val mediaTitle: String? = null,
+    val artworkUrl: String? = null,
     val subtitleOffsetMs: Long = 0L,
     val isAudioBoostEnabled: Boolean = false,
     val audioBoostLevel: Int = 50,
@@ -118,6 +137,8 @@ data class PlayerUiState(
 class PlayerViewModel(
     val videoName: String,
     private val container: AppContainer,
+    /** Vidéos à enchaîner (« Tout lire » d'une liste). Vide : la suite est celle de la série ou de la saga. */
+    private val queue: List<String> = emptyList(),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PlayerUiState())
@@ -141,6 +162,12 @@ class PlayerViewModel(
 
     private var hasMarkedWatchedThisSession = false
 
+    /** Durée réellement lue au-delà de 90 %, sans interruption. */
+    private var playedNearEndMs = 0L
+
+    private var trackChoice = TrackChoice()
+    private var isSubtitleChoicePending = false
+
     private var resumeBannerJob: Job? = null
     private var resumeBannerPlayedMs = 0L
 
@@ -159,164 +186,166 @@ class PlayerViewModel(
             }
         }
         viewModelScope.launch {
-            container.settingsRepository.observePlayerMode.collect { mode ->
-                _uiState.update { it.copy(playerMode = mode) }
-            }
-        }
-        viewModelScope.launch {
-            container.settingsRepository.observeExternalPlayer.collect { extPlayer ->
-                _uiState.update { it.copy(selectedExternalPlayer = extPlayer) }
-            }
-        }
-        viewModelScope.launch {
             container.settingsRepository.autoPlayNext.collect { enabled ->
                 _uiState.update { it.copy(isAutoPlayNextEnabled = enabled) }
             }
         }
-        loadVideoDetails()
+        viewModelScope.launch {
+            container.playbackPreferences.preferences.collect { preferences ->
+                _uiState.update { it.copy(subtitleScale = preferences.subtitleScale) }
+            }
+        }
+        loadVideo(videoName)
     }
 
-    private fun loadVideoDetails() {
+    private fun loadVideo(name: String) {
         viewModelScope.launch {
-            var allRaw = container.videoRepository.getRawVideos()
-            var allGrouped = container.videoRepository.getGroupedVideos()
-
-            if (allRaw.isEmpty() && allGrouped.isEmpty()) {
-                container.videoRepository.scanAndLoad()
-                allRaw = container.videoRepository.getRawVideos()
-                allGrouped = container.videoRepository.getGroupedVideos()
+            _uiState.update { it.copy(isEnded = false, isNextVideoPromptDismissed = false) }
+            val repository = container.videoRepository
+            if (repository.getRawVideos().isEmpty() && repository.getGroupedVideos().isEmpty()) {
+                // Lecteur restauré seul par Android : le catalogue n'est pas encore chargé.
+                withContext(container.ioDispatcher) { repository.scanAndLoad() }
             }
-
-            val watchedMap = container.watchStateRepository.getWatchedMap()
-            val playbackStatesMap = container.watchStateRepository.getPlaybackStatesMap()
-            val targetVideo = resolveTargetVideo(
-                rawName = videoName,
-                allGrouped = allGrouped,
-                allRaw = allRaw,
-                watchedMap = watchedMap,
-                playbackStatesMap = playbackStatesMap,
+            val allGrouped = repository.getGroupedVideos()
+            val watchedDates = container.watchStateRepository.getWatchedDates()
+            val playbackStates = container.watchStateRepository.getPlaybackStatesMap()
+            val video = PlaybackResolver.resolveVideo(
+                name = name,
+                grouped = allGrouped,
+                raw = repository.getRawVideos(),
+                watched = watchedDates.keys,
+                playbackStates = playbackStates,
             )
 
-            val isWatched = watchedMap[targetVideo.name] == true
-            val state = playbackStatesMap[targetVideo.name]
-            val rawPos = state?.positionMs ?: 0L
-            val pct = state?.progressPct ?: 0.0
-            val pos = if (isFinished(isWatched, pct, rawPos, targetVideo.duration * 1000L)) 0L else rawPos
-            hasMarkedWatchedThisSession = isWatched
+            val state = playbackStates[video.name]
+            val knownDurationMs = if (video.duration > 0L) video.duration * 1000L else estimateDurationMs(state)
+            val position = PlaybackResolver.resumePositionMs(state, watchedDates[video.name], video.duration * 1000L)
+            hasMarkedWatchedThisSession = video.name in watchedDates
+            playedNearEndMs = 0L
+            _positionMs.value = position
 
-            val targetDur = if (targetVideo.duration > 0L) {
-                targetVideo.duration * 1000L
-            } else if (pct > 0.0 && rawPos > 0L) {
-                (rawPos / (pct / 100.0)).toLong()
-            } else {
-                0L
+            val group = allGrouped.find { group ->
+                (video.seriesName != null && group.name == video.seriesName) ||
+                    group.episodes?.any { it.name == video.name } == true
             }
-
-            _positionMs.value = pos
-            val parentGroup = allGrouped.find { group ->
-                (targetVideo.seriesName != null && group.name == targetVideo.seriesName) ||
-                    group.episodes?.any { it.name == targetVideo.name } == true
-            }
-            val episodes = parentGroup?.episodes.orEmpty()
-            val hasResume = pos > 10_000L
-            val subtitles = loadLocalSubtitles(targetVideo)
+            val preferences = container.playbackPreferences.current()
+            trackChoice = preferences.choiceFor(video)
+            val subtitles = loadSubtitles(video, preferences)
+            isSubtitleChoicePending = subtitles.none { it.isSelected }
+            val artwork = container.tmdbRepository.getCachedMetadata(group?.name ?: video.name)?.posterUrl()
 
             _uiState.update {
                 it.copy(
-                    initialPositionMs = pos,
-                    positionMs = pos,
-                    durationMs = if (targetDur > 0L) targetDur else it.durationMs,
-                    currentVideo = targetVideo,
+                    initialPositionMs = position,
+                    positionMs = position,
+                    durationMs = if (knownDurationMs > 0L) knownDurationMs else it.durationMs,
+                    currentVideo = video,
+                    mediaTitle = mediaTitle(video, group),
+                    artworkUrl = artwork,
+                    availableEpisodes = group?.episodes.orEmpty(),
+                    nextVideo = findNextVideo(video, group),
+                    showResumeBanner = position > RESUME_BANNER_MIN_MS,
+                    resumePositionMs = position,
+                    audioTracks = emptyList(),
+                    selectedAudioTrackId = null,
                     subtitleTracks = subtitles,
                     selectedSubtitleTrackId = subtitles.firstOrNull { sub -> sub.isSelected }?.id,
-                    availableEpisodes = episodes,
-                    showResumeBanner = hasResume,
-                    resumePositionMs = pos,
+                    subtitleOffsetMs = 0L,
+                    notice = null,
+                    errorDetail = null,
+                    errorMessage = if (PlaybackResolver.sourceOf(video) == null) MISSING_FILE_MESSAGE else null,
                 )
             }
             restartResumeBannerCountdown()
-
-            resolveNextVideo(targetVideo, allGrouped)
         }
     }
 
-    /**
-     * Sous-titres placés à côté de la vidéo. Celui sans indication de langue, ou dans la langue de
-     * l'appareil, est activé d'office ; les autres sont seulement proposés dans la liste.
-     */
-    private suspend fun loadLocalSubtitles(video: VideoItem): List<SubtitleTrackUiState> =
-        withContext(container.ioDispatcher) {
-            val suffixes = container.videoRepository.findSubtitles(video)
-                .associateWith { VideoNameParser.subtitleSuffix(it.name, video.name).orEmpty() }
-            val deviceLanguage = Locale.getDefault().language
-            // Le suffixe le plus court : « fr » plutôt que « fr.forced ».
-            val preferred = suffixes.filterValues { it.isEmpty() || it.startsWith(deviceLanguage) }
-                .minWithOrNull(compareBy({ it.value.isEmpty() }, { it.value.length }))?.key
+    private fun estimateDurationMs(state: PlaybackStateEntity?): Long =
+        if (state != null && state.progressPct > 0.0) (state.positionMs / (state.progressPct / 100.0)).toLong() else 0L
 
-            suffixes.mapNotNull { (subtitle, suffix) ->
-                container.subtitleImporter.importFile(subtitle.uri, subtitle.name)?.let { uri ->
+    private fun mediaTitle(video: VideoItem, group: VideoItem?): String =
+        if (group?.isTvSeries == true) {
+            "${group.name} • ${VideoUiSelectors.formatEpisodeLabel(group, video)}"
+        } else {
+            video.cleanTitle?.takeIf { it.isNotBlank() } ?: video.fileName
+        }
+
+    /** Sous-titre ajouté par l'utilisateur, puis ceux placés à côté de la vidéo. */
+    private suspend fun loadSubtitles(video: VideoItem, preferences: PlaybackPreferences): List<SubtitleTrackUiState> =
+        withContext(container.ioDispatcher) {
+            val attached = preferences.attachedSubtitles[video.name]
+                ?.takeIf { runCatching { File(URI(it.uri)).isFile }.getOrDefault(false) }
+                ?.let {
                     SubtitleTrackUiState(
-                        id = "local_${subtitle.name}",
-                        label = subtitle.name,
-                        language = suffix.substringBefore('.').takeIf { it.length in 2..3 },
-                        isSelected = subtitle == preferred,
+                        id = "attached_${it.label}",
+                        label = it.label,
+                        language = it.language,
+                        isSelected = it.isActive,
                         isExternal = true,
-                        uriString = uri,
+                        uriString = it.uri,
                     )
                 }
-            }
+            val local = loadLocalSubtitles(video, canSelect = attached?.isSelected != true)
+            listOfNotNull(attached) + local.filter { it.uriString != attached?.uriString }
         }
 
-    private fun resolveTargetVideo(
-        rawName: String,
-        allGrouped: List<VideoItem>,
-        allRaw: List<VideoItem>,
-        watchedMap: Map<String, Boolean>,
-        playbackStatesMap: Map<String, PlaybackStateEntity>,
-    ): VideoItem {
-        val decodedName = decodeUri(rawName)
-        val rawVideo = allRaw.find { it.name == decodedName || it.name == rawName }
-        val foundGroup = allGrouped.find { group ->
-            group.name == decodedName || group.name == rawName
+    /**
+     * Sans choix enregistré, le sous-titre sans indication de langue, ou dans la langue de
+     * l'appareil, est activé d'office ; les autres sont seulement proposés dans la liste.
+     */
+    private fun loadLocalSubtitles(video: VideoItem, canSelect: Boolean): List<SubtitleTrackUiState> {
+        val suffixes = container.videoRepository.findSubtitles(video)
+            .associateWith { VideoNameParser.subtitleSuffix(it.name, video.fileName).orEmpty() }
+        val language = when (val choice = trackChoice.subtitleLanguage) {
+            null, TrackChoice.UNKNOWN_LANGUAGE -> Locale.getDefault().language
+            else -> choice
         }
+        // Le suffixe le plus court : « fr » plutôt que « fr.forced ».
+        val preferred = suffixes.filterValues { it.isEmpty() || it.startsWith(language) }
+            .minWithOrNull(compareBy({ it.value.isEmpty() }, { it.value.length }))?.key
+            .takeIf { canSelect && !areSubtitlesRefused(trackChoice) }
 
-        return when {
-            foundGroup != null && foundGroup.isSeriesGroup && !foundGroup.episodes.isNullOrEmpty() -> {
-                foundGroup.episodes.firstOrNull { ep ->
-                    val state = playbackStatesMap[ep.name]
-                    (state?.positionMs ?: 0L) > 0L && watchedMap[ep.name] != true
-                } ?: foundGroup.episodes.firstOrNull { ep ->
-                    watchedMap[ep.name] != true
-                } ?: foundGroup.episodes.first()
+        return suffixes.mapNotNull { (subtitle, suffix) ->
+            container.subtitleImporter.importFile(subtitle.uri, subtitle.name)?.let { uri ->
+                SubtitleTrackUiState(
+                    id = "local_${subtitle.name}",
+                    label = subtitle.name,
+                    language = suffix.substringBefore('.').takeIf { it.length in 2..3 },
+                    isSelected = subtitle == preferred,
+                    isExternal = true,
+                    uriString = uri,
+                    isForced = "forced" in suffix,
+                )
             }
-            rawVideo != null -> rawVideo
-            else -> allGrouped.firstNotNullOfOrNull { group ->
-                group.episodes?.find { it.name == decodedName || it.name == rawName }
-            } ?: createFallbackVideoItem(decodedName)
         }
     }
 
     /**
-     * La suite se limite au groupe de la vidéo (épisodes d'une série, films d'une saga). Hors groupe,
-     * rien n'est proposé : le scan brut contient aussi les vidéos personnelles masquées ailleurs.
+     * La suite est celle de la liste lancée par « Tout lire », sinon celle du groupe (épisodes d'une
+     * série, films d'une saga). Hors groupe, rien n'est proposé : le scan brut contient aussi les
+     * vidéos personnelles masquées ailleurs.
      */
-    private fun resolveNextVideo(video: VideoItem, allGrouped: List<VideoItem>) {
-        val parentGroup = allGrouped.find { group ->
-            (video.seriesName != null && group.name == video.seriesName) ||
-                group.episodes?.any { it.name == video.name } == true
+    private fun findNextVideo(video: VideoItem, group: VideoItem?): VideoItem? {
+        val queueIndex = queue.indexOf(video.name)
+        if (queueIndex >= 0) {
+            val nextName = queue.getOrNull(queueIndex + 1)
+            return container.videoRepository.getRawVideos().find { it.name == nextName }
         }
-        val episodes = parentGroup?.episodes.orEmpty()
+        val episodes = group?.episodes.orEmpty()
         val currentIndex = episodes.indexOfFirst { it.name == video.name }
-        val nextVid = if (currentIndex >= 0) episodes.getOrNull(currentIndex + 1) else null
-        _uiState.update { it.copy(nextVideo = nextVid) }
+        return if (currentIndex >= 0) episodes.getOrNull(currentIndex + 1) else null
     }
 
     fun setBuffering(isBuffering: Boolean) {
         _uiState.update { it.copy(isBuffering = isBuffering) }
     }
 
-    fun setErrorMessage(msg: String?) {
-        _uiState.update { it.copy(errorMessage = msg) }
+    fun setErrorMessage(msg: String?, detail: String? = null) {
+        _uiState.update { it.copy(errorMessage = msg, errorDetail = detail) }
+    }
+
+    fun setNotice(notice: PlayerNotice?) {
+        _uiState.update { it.copy(notice = notice) }
     }
 
     fun retryPlayback() {
@@ -328,6 +357,32 @@ class PlayerViewModel(
         updateResumeBannerCountdown()
         if (!isPlaying) {
             saveCurrentPosition()
+        }
+    }
+
+    /** Position visée pendant un geste ou sur la barre : affichée, mais ni enregistrée ni comptée comme lue. */
+    fun previewPosition(positionMs: Long) {
+        _positionMs.value = positionMs
+    }
+
+    /** Appelé toutes les [PLAYBACK_TICK_MS] de lecture réelle. */
+    fun onPlaybackTick(positionMs: Long, durationMs: Long) {
+        onPositionChanged(positionMs, durationMs)
+        val isNearEnd = durationMs > 0L && positionMs >= durationMs * WATCHED_THRESHOLD_RATIO
+        playedNearEndMs = if (isNearEnd) playedNearEndMs + PLAYBACK_TICK_MS else 0L
+        if (playedNearEndMs >= WATCHED_CONFIRMATION_MS) markWatched()
+    }
+
+    private fun markWatched() {
+        val video = _uiState.value.currentVideo ?: return
+        if (hasMarkedWatchedThisSession) return
+        hasMarkedWatchedThisSession = true
+        viewModelScope.launch {
+            container.watchStateRepository.setWatched(
+                videoName = video.name,
+                watched = true,
+                mediaStoreId = video.mediaStoreId,
+            )
         }
     }
 
@@ -346,18 +401,6 @@ class PlayerViewModel(
                     durationMs = durationMs,
                 )
             )
-        }
-
-        val isThresholdReached = durationMs > 0L && positionMs >= (durationMs * WATCHED_THRESHOLD_RATIO)
-        if (isThresholdReached && !hasMarkedWatchedThisSession) {
-            hasMarkedWatchedThisSession = true
-            viewModelScope.launch {
-                container.watchStateRepository.setWatched(
-                    videoName = video.name,
-                    watched = true,
-                    mediaStoreId = video.mediaStoreId,
-                )
-            }
         }
     }
 
@@ -378,17 +421,8 @@ class PlayerViewModel(
 
     fun onVideoEnded() {
         _uiState.update { it.copy(isEnded = true, isPlaying = false) }
-        val video = _uiState.value.currentVideo ?: return
-        if (!hasMarkedWatchedThisSession) {
-            hasMarkedWatchedThisSession = true
-            viewModelScope.launch {
-                container.watchStateRepository.setWatched(
-                    videoName = video.name,
-                    watched = true,
-                    mediaStoreId = video.mediaStoreId,
-                )
-            }
-        }
+        // Fin atteinte en déplaçant la barre : la vidéo n'a pas été vue pour autant.
+        if (playedNearEndMs > 0L) markWatched()
     }
 
     /** La lecture repart après la fin (retour en arrière) : la proposition de suite n'a plus lieu d'être. */
@@ -583,15 +617,18 @@ class PlayerViewModel(
         audio: List<AudioTrackUiState>,
         subtitles: List<SubtitleTrackUiState>,
     ) {
+        val isChoosingSubtitle = isSubtitleChoicePending && (audio.isNotEmpty() || subtitles.isNotEmpty())
+        if (isChoosingSubtitle) isSubtitleChoicePending = false
         _uiState.update { state ->
             val externalTracks = state.subtitleTracks.filter { it.isExternal }
             val mergedSubtitles = mergeSubtitleTracks(subtitles, externalTracks)
+            val selectedAudio = state.selectedAudioTrackId ?: preferredAudioTrack(audio, trackChoice)?.id
+            val audioLanguage = audio.find { it.id == selectedAudio }?.language
             val resolvedSelectedSub = resolveSelectedSubtitleId(
                 state.selectedSubtitleTrackId,
                 externalTracks,
                 mergedSubtitles,
-            )
-            val selectedAudio = state.selectedAudioTrackId ?: audio.firstOrNull { it.isSelected }?.id
+            ) ?: if (isChoosingSubtitle) preferredSubtitleTrack(mergedSubtitles, trackChoice, audioLanguage)?.id else null
 
             val finalSubtitles = if (resolvedSelectedSub != null) {
                 mergedSubtitles.map { it.copy(isSelected = it.id == resolvedSelectedSub) }
@@ -621,6 +658,9 @@ class PlayerViewModel(
     }
 
     fun selectAudioTrack(id: String) {
+        _uiState.value.audioTracks.find { it.id == id }?.language?.let { language ->
+            rememberChoice { it.copy(audioLanguage = language) }
+        }
         _uiState.update { state ->
             state.copy(
                 selectedAudioTrackId = id,
@@ -630,6 +670,15 @@ class PlayerViewModel(
     }
 
     fun selectSubtitleTrack(id: String?) {
+        isSubtitleChoicePending = false
+        val tracks = _uiState.value.subtitleTracks
+        val track = tracks.find { it.id == id }
+        val language = when {
+            track != null -> track.language ?: TrackChoice.UNKNOWN_LANGUAGE
+            tracks.any { it.isSelected && it.isForced } -> TrackChoice.SUBTITLES_NEVER
+            else -> TrackChoice.SUBTITLES_OFF
+        }
+        rememberChoice(selectedUri = track?.uriString) { it.copy(subtitleLanguage = language) }
         _uiState.update { state ->
             state.copy(
                 selectedSubtitleTrackId = id,
@@ -638,11 +687,46 @@ class PlayerViewModel(
         }
     }
 
-    fun addExternalSubtitle(label: String, uriString: String) {
+    /** Enregistre le choix pour la suite de la série, et si le sous-titre ajouté reste celui à afficher. */
+    private fun rememberChoice(selectedUri: String? = null, change: (TrackChoice) -> TrackChoice) {
+        val video = _uiState.value.currentVideo ?: return
+        val isSubtitleChoice = change(TrackChoice()).subtitleLanguage != null
+        trackChoice = change(trackChoice)
+        viewModelScope.launch {
+            container.playbackPreferences.update { preferences ->
+                val attached = preferences.attachedSubtitles[video.name]
+                val updated = preferences.withChoice(video, change)
+                if (attached == null || !isSubtitleChoice) {
+                    updated
+                } else {
+                    val subtitle = attached.copy(isActive = attached.uri == selectedUri)
+                    updated.copy(attachedSubtitles = updated.attachedSubtitles + (video.name to subtitle))
+                }
+            }
+        }
+    }
+
+    /** Fichier choisi sur l'appareil : copié en arrière-plan, puis affiché. */
+    fun importSubtitle(uri: String) {
+        _uiState.update { it.copy(isImportingSubtitle = true) }
+        viewModelScope.launch {
+            val subtitle = withContext(container.ioDispatcher) { container.subtitleImporter.importPicked(uri) }
+            _uiState.update { it.copy(isImportingSubtitle = false) }
+            if (subtitle == null) {
+                setNotice(PlayerNotice(UNREADABLE_SUBTITLE_MESSAGE))
+            } else {
+                addExternalSubtitle(subtitle.label, subtitle.uri)
+            }
+        }
+    }
+
+    fun addExternalSubtitle(label: String, uriString: String, language: String? = null) {
+        isSubtitleChoicePending = false
         val id = "ext_${System.currentTimeMillis()}"
         val newTrack = SubtitleTrackUiState(
             id = id,
             label = label,
+            language = language,
             isSelected = true,
             isExternal = true,
             uriString = uriString,
@@ -654,78 +738,19 @@ class PlayerViewModel(
                 selectedSubtitleTrackId = id,
             )
         }
+        val video = _uiState.value.currentVideo ?: return
+        viewModelScope.launch {
+            container.playbackPreferences.attachSubtitle(video.name, AttachedSubtitle(label, uriString, language))
+        }
+    }
+
+    fun setSubtitleScale(scale: Float) {
+        viewModelScope.launch { container.playbackPreferences.update { it.copy(subtitleScale = scale) } }
     }
 
     fun playNextVideo() {
         val next = _uiState.value.nextVideo ?: return
-        videoNameFlowOrLoad(next.name)
-    }
-
-    @Suppress("CyclomaticComplexMethod")
-    private fun videoNameFlowOrLoad(newName: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isEnded = false, isNextVideoPromptDismissed = false) }
-            var allRaw = container.videoRepository.getRawVideos()
-            var allGrouped = container.videoRepository.getGroupedVideos()
-
-            if (allRaw.isEmpty() && allGrouped.isEmpty()) {
-                container.videoRepository.scanAndLoad()
-                allRaw = container.videoRepository.getRawVideos()
-                allGrouped = container.videoRepository.getGroupedVideos()
-            }
-
-            val watchedMap = container.watchStateRepository.getWatchedMap()
-            val playbackStatesMap = container.watchStateRepository.getPlaybackStatesMap()
-            val video = resolveTargetVideo(
-                rawName = newName,
-                allGrouped = allGrouped,
-                allRaw = allRaw,
-                watchedMap = watchedMap,
-                playbackStatesMap = playbackStatesMap,
-            )
-
-            val isWatched = watchedMap[video.name] == true
-            val state = playbackStatesMap[video.name]
-            val rawPos = state?.positionMs ?: 0L
-            val pct = state?.progressPct ?: 0.0
-            val pos = if (isFinished(isWatched, pct, rawPos, video.duration * 1000L)) 0L else rawPos
-            hasMarkedWatchedThisSession = isWatched
-
-            val targetDur = if (video.duration > 0L) {
-                video.duration * 1000L
-            } else if (pct > 0.0 && rawPos > 0L) {
-                (rawPos / (pct / 100.0)).toLong()
-            } else {
-                0L
-            }
-
-            _positionMs.value = pos
-            val parentGroup = allGrouped.find { group ->
-                (video.seriesName != null && group.name == video.seriesName) ||
-                    group.episodes?.any { it.name == video.name } == true
-            }
-            val episodes = parentGroup?.episodes.orEmpty()
-            val hasResume = pos > 10_000L
-            val subtitles = loadLocalSubtitles(video)
-
-            _uiState.update {
-                it.copy(
-                    initialPositionMs = pos,
-                    positionMs = pos,
-                    durationMs = if (targetDur > 0L) targetDur else it.durationMs,
-                    currentVideo = video,
-                    availableEpisodes = episodes,
-                    showResumeBanner = hasResume,
-                    resumePositionMs = pos,
-                    subtitleTracks = subtitles,
-                    selectedSubtitleTrackId = subtitles.firstOrNull { sub -> sub.isSelected }?.id,
-                    subtitleOffsetMs = 0L,
-                )
-            }
-            restartResumeBannerCountdown()
-
-            resolveNextVideo(video, allGrouped)
-        }
+        loadVideo(next.name)
     }
 
     fun adjustSubtitleOffset(deltaMs: Long) {
@@ -808,7 +833,7 @@ class PlayerViewModel(
 
     fun selectEpisode(episode: VideoItem) {
         setEpisodesSheetVisible(false)
-        videoNameFlowOrLoad(episode.name)
+        loadVideo(episode.name)
     }
 
     fun dismissResumeBanner() {
@@ -913,6 +938,17 @@ class PlayerViewModel(
         /** Intervalle max entre deux sauvegardes de position pendant la lecture. */
         const val SAVE_POSITION_INTERVAL_MS = 10_000L
         private const val WATCHED_THRESHOLD_RATIO = 0.90
+
+        /** Intervalle entre deux appels à [onPlaybackTick]. */
+        const val PLAYBACK_TICK_MS = 250L
+
+        /** Lecture nécessaire au-delà de 90 % pour marquer la vidéo comme vue. */
+        const val WATCHED_CONFIRMATION_MS = 5_000L
+        private const val RESUME_BANNER_MIN_MS = 10_000L
+        const val MISSING_FILE_MESSAGE =
+            "Fichier introuvable. Il a peut-être été supprimé, renommé ou déplacé depuis la dernière lecture."
+        private const val UNREADABLE_SUBTITLE_MESSAGE =
+            "Ce fichier n'a pas pu être ajouté : il est vide, illisible ou dépasse 10 Mo."
         const val MAX_VOLUME_PERCENT: Float = 100f
         const val MIN_BRIGHTNESS: Float = 0.05f
         const val MAX_BRIGHTNESS: Float = 1.0f
@@ -927,32 +963,16 @@ class PlayerViewModel(
         const val RESUME_BANNER_TIMEOUT_MS: Long = 10_000L
         private const val RESUME_BANNER_TICK_MS: Long = 100L
 
-        fun factory(videoName: String, container: AppContainer): ViewModelProvider.Factory =
+        fun factory(
+            videoName: String,
+            container: AppContainer,
+            queue: List<String> = emptyList(),
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return PlayerViewModel(videoName, container) as T
+                    return PlayerViewModel(videoName, container, queue) as T
                 }
             }
     }
-}
-
-private fun isFinished(isWatched: Boolean, pct: Double, pos: Long, durMs: Long): Boolean {
-    if (isWatched || pct >= 90.0) {
-        return true
-    }
-    return durMs > 0L && pos >= durMs - 5000L
-}
-
-private fun decodeUri(value: String): String =
-    runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
-
-private fun createFallbackVideoItem(name: String): VideoItem {
-    val isUrl = name.startsWith("http://") || name.startsWith("https://") ||
-            name.startsWith("content://") || name.startsWith("file://")
-    return VideoItem(
-        name = name,
-        url = if (isUrl) name else "",
-        nativeUri = if (name.startsWith("content://") || name.startsWith("file://")) name else null,
-    )
 }

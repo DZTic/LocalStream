@@ -22,28 +22,26 @@ object StoragePermissions {
                 arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
 
-    fun hasStoragePermission(context: Context): Boolean = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.READ_MEDIA_VIDEO,
-            ) == PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
-                ) == PackageManager.PERMISSION_GRANTED
+    fun hasStoragePermission(context: Context): Boolean = access(context) != StorageAccess.DENIED
+
+    fun access(context: Context): StorageAccess = resolveAccess(Build.VERSION.SDK_INT) { permission ->
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    }
+
+    internal fun resolveAccess(sdk: Int, isGranted: (String) -> Boolean): StorageAccess {
+        val fullAccess = if (sdk >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_VIDEO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
         }
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.READ_MEDIA_VIDEO,
-            ) == PackageManager.PERMISSION_GRANTED
-        }
-        else -> {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.READ_EXTERNAL_STORAGE,
-            ) == PackageManager.PERMISSION_GRANTED
+        return when {
+            isGranted(fullAccess) -> StorageAccess.FULL
+            sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                isGranted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> StorageAccess.PARTIAL
+            else -> StorageAccess.DENIED
         }
     }
 }
+
+/** [PARTIAL] : Android 14+, seules les vidéos choisies par l'utilisateur sont visibles. */
+enum class StorageAccess { FULL, PARTIAL, DENIED }

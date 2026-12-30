@@ -96,6 +96,14 @@ class UserPreferencesDataStore(private val context: Context) {
         ds.edit { it[Keys.AUTO_PLAY_NEXT] = enabled }
     }
 
+    // -------- Choix faits dans le lecteur --------
+
+    val playbackPreferencesJson: Flow<String?> = ds.data.map { it[Keys.PLAYBACK_PREFERENCES_JSON] }
+
+    suspend fun updatePlaybackPreferencesJson(change: (String?) -> String) {
+        ds.edit { it[Keys.PLAYBACK_PREFERENCES_JSON] = change(it[Keys.PLAYBACK_PREFERENCES_JSON]) }
+    }
+
     // -------- Marqueur import legacy --------
 
     val legacyImportDone: Flow<Boolean> = ds.data.map { prefs ->
@@ -124,6 +132,7 @@ class UserPreferencesDataStore(private val context: Context) {
         val VIDEO_PLAYER_MODE = stringPreferencesKey("video_player_mode")
         val EXTERNAL_PLAYER_PACKAGE = stringPreferencesKey("external_player_package")
         val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next")
+        val PLAYBACK_PREFERENCES_JSON = stringPreferencesKey("playback_preferences_json")
         val LEGACY_IMPORT_DONE = booleanPreferencesKey("legacy_import_done")
         val TMDB_BANNER_DISMISSED = booleanPreferencesKey("tmdb_banner_dismissed")
     }

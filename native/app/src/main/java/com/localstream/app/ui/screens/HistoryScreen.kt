@@ -57,12 +57,14 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.localstream.app.LocalStreamApplication
 import com.localstream.app.ui.components.TopBar
+import com.localstream.app.ui.components.UndoSnackbarHost
 import com.localstream.app.ui.history.HistoryItemUiState
 import com.localstream.app.ui.history.HistoryViewModel
 import com.localstream.app.ui.theme.Black
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
-import com.localstream.app.ui.theme.Zinc500
+import com.localstream.app.ui.theme.Zinc400
 import com.localstream.app.ui.theme.Zinc800
 import com.localstream.app.ui.theme.Zinc900
 
@@ -123,78 +125,117 @@ fun HistoryScreen(
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Black),
-    ) {
-        TopBar(
-            solid = true,
-            showSearch = true,
-            isFetchingMetadata = false,
-            onLogoClick = onLogoClick,
-            onSearchClick = onSearchClick,
-            onSettingsClick = onSettingsClick,
+    var showClearDialog by remember { mutableStateOf(false) }
+    if (showClearDialog) {
+        ClearHistoryDialog(
+            itemCount = uiState.items.size,
+            onConfirm = {
+                viewModel.clearHistory()
+                showClearDialog = false
+            },
+            onDismiss = { showClearDialog = false },
         )
+    }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .fillMaxSize()
+                .background(Black),
         ) {
-            Text(
-                text = "Historique",
-                color = White,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+            TopBar(
+                solid = true,
+                showSearch = true,
+                isFetchingMetadata = false,
+                onLogoClick = onLogoClick,
+                onSearchClick = onSearchClick,
+                onSettingsClick = onSettingsClick,
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { showManualAddDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = Red600),
-                    shape = RoundedCornerShape(4.dp),
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = null)
-                    Text("Ajouter", modifier = Modifier.padding(start = 4.dp))
-                }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    text = "Historique",
+                    color = White,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
 
-                if (uiState.items.isNotEmpty()) {
-                    IconButton(onClick = viewModel::clearHistory) {
-                        Icon(AppIcons.DeleteSweep, contentDescription = "Vider l'historique", tint = White)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { showManualAddDialog = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = Red600),
+                        shape = RoundedCornerShape(4.dp),
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Text("Ajouter", modifier = Modifier.padding(start = 4.dp))
+                    }
+
+                    if (uiState.items.isNotEmpty()) {
+                        IconButton(onClick = { showClearDialog = true }) {
+                            Icon(AppIcons.DeleteSweep, contentDescription = "Vider l'historique", tint = White)
+                        }
+                    }
+                }
+            }
+
+            if (uiState.items.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Aucun élément dans l'historique.", color = White.copy(alpha = 0.6f))
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 120.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(16.dp),
+                ) {
+                    items(
+                        items = uiState.items,
+                        key = { it.videoName },
+                        contentType = { "history_card" },
+                    ) { item ->
+                        HistoryItemCard(
+                            item = item,
+                            onClick = { onOpenDetails(item.videoName) },
+                            onRemove = { viewModel.removeFromHistory(item.videoName) },
+                            onToggleForceAvailable = { viewModel.toggleForceAvailable(item.videoName) },
+                        )
                     }
                 }
             }
         }
-
-        if (uiState.items.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Aucun élément dans l'historique.", color = White.copy(alpha = 0.6f))
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 120.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(16.dp),
-            ) {
-                items(
-                    items = uiState.items,
-                    key = { it.videoName },
-                    contentType = { "history_card" },
-                ) { item ->
-                    HistoryItemCard(
-                        item = item,
-                        onClick = { onOpenDetails(item.videoName) },
-                        onRemove = { viewModel.removeFromHistory(item.videoName) },
-                        onToggleForceAvailable = { viewModel.toggleForceAvailable(item.videoName) },
-                    )
-                }
-            }
-        }
+        UndoSnackbarHost(viewModel.undoableActions, Modifier.align(Alignment.BottomCenter))
     }
+}
+
+@Composable
+private fun ClearHistoryDialog(itemCount: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Zinc900,
+        title = { Text("Vider l'historique ?", color = White, fontWeight = FontWeight.Bold) },
+        text = {
+            Text(
+                text = "Les $itemCount titres de l'historique perdront leur état « vu » et leur position de " +
+                    "lecture. Vos vidéos ne sont pas supprimées. Cette action est définitive.",
+                color = White.copy(alpha = 0.8f),
+            )
+        },
+        confirmButton = {
+            Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = Red600)) {
+                Text("Tout effacer", color = White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Annuler", color = White) }
+        },
+    )
 }
 
 @Suppress("FunctionNaming", "LongMethod")
@@ -245,7 +286,7 @@ private fun HistoryItemCard(
                     ) {
                         Text(
                             text = item.cleanTitle,
-                            color = Zinc500,
+                            color = Zinc400,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
@@ -259,7 +300,7 @@ private fun HistoryItemCard(
                     Text(
                         text = badgeText.uppercase(),
                         color = White,
-                        fontSize = 9.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .background(Red600, RoundedCornerShape(4.dp))
@@ -306,9 +347,9 @@ private fun HistoryItemCard(
                 if (!item.episodeLabel.isNullOrEmpty()) {
                     Text(
                         text = item.episodeLabel,
-                        color = if (item.episodeLabel.startsWith("En cours")) Red600 else Zinc500,
+                        color = if (item.episodeLabel.startsWith("En cours")) Red400 else Zinc400,
                         style = MaterialTheme.typography.labelSmall,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
@@ -319,19 +360,19 @@ private fun HistoryItemCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 ) {
-                    IconButton(onClick = onToggleForceAvailable, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = onToggleForceAvailable, modifier = Modifier.size(48.dp)) {
                         Icon(
                             if (item.isForceAvailable) AppIcons.Cloud else AppIcons.CloudOff,
-                            contentDescription = "Disponibilité",
-                            tint = if (item.isForceAvailable) Red600 else White.copy(alpha = 0.5f),
+                            contentDescription = if (item.isForceAvailable) "Ne plus marquer disponible" else "Marquer disponible",
+                            tint = if (item.isForceAvailable) Red600 else White.copy(alpha = 0.7f),
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
                         Icon(
                             Icons.Filled.Delete,
-                            contentDescription = "Supprimer",
-                            tint = White.copy(alpha = 0.5f),
+                            contentDescription = "Retirer ${item.cleanTitle} de l'historique",
+                            tint = White.copy(alpha = 0.7f),
                             modifier = Modifier.size(18.dp),
                         )
                     }

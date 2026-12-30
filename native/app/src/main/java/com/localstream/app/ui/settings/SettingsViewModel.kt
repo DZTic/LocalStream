@@ -175,7 +175,7 @@ class SettingsViewModel(
 
     fun scanInstalledPlayers(context: Context) {
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(Uri.parse("file:///dummy.mp4"), "video/*")
+            setDataAndType(Uri.parse("content://media/external/video/media/1"), "video/*")
         }
         val pm = context.packageManager
         val activities = pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)

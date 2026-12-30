@@ -18,6 +18,7 @@ import com.localstream.app.data.scanner.MediaScanner
 import com.localstream.app.di.AppContainer
 import com.localstream.app.domain.model.MovieCollection
 import com.localstream.app.domain.model.VideoItem
+import com.localstream.app.ui.components.UndoableAction
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,8 +28,10 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import okhttp3.ResponseBody
@@ -78,6 +81,54 @@ class PlaylistsViewModelTest {
         assertNotNull(state.selectedPlaylist)
     }
 
+    @Test
+    fun `titles can be played, moved, removed and restored`() = runTest(testDispatcher) {
+        val episodes = (1..2).map { VideoItem(name = "Show.S01E0$it.mkv") }
+        val show = VideoItem(name = "Show", isSeriesGroup = true, episodes = episodes)
+        val film = VideoItem(name = "Film.mkv")
+        val videoRepo = VideoRepository(FakeScanner(episodes + film, listOf(show, film)))
+        videoRepo.scanAndLoad()
+        val settingsRepo = SettingsRepository(dataStore = null)
+        val osRepo = OpenSubtitlesRepository(UnusedOsApi(), settingsRepo, SubtitleCache(File("/tmp")))
+        val playlistRepo = PlaylistRepository(playlistDao)
+        val viewModel = PlaylistsViewModel(DummyContainer(playlistRepo, osRepo, settingsRepo, videoRepo))
+        val undoable = mutableListOf<UndoableAction>()
+        backgroundScope.launch { viewModel.uiState.collect() }
+        backgroundScope.launch { viewModel.undoableActions.collect { undoable += it } }
+        val id = playlistRepo.createPlaylist("Soirée").id
+        listOf("Film.mkv", "Supprime.mkv", "Show").forEach { playlistRepo.addToPlaylist(id, it) }
+        viewModel.selectPlaylist(id)
+        settle()
+
+        fun names() = viewModel.uiState.value.selectedPlaylist?.videoNames
+        assertEquals(listOf(true, false, true), viewModel.uiState.value.entries.map { it.isAvailable })
+        assertEquals(listOf("Film.mkv", "Show.S01E01.mkv", "Show.S01E02.mkv"), viewModel.uiState.value.playQueue)
+
+        viewModel.moveInPlaylist(id, "Show", 0)
+        settle()
+        assertEquals(listOf("Show", "Film.mkv", "Supprime.mkv"), playlistRepo.getAllPlaylists().single().videoNames)
+
+        viewModel.removeFromPlaylist(id, "Film.mkv")
+        settle()
+        assertEquals(listOf("Show", "Supprime.mkv"), playlistRepo.getAllPlaylists().single().videoNames)
+        undoable.last().undo()
+        settle()
+        assertEquals(listOf("Show", "Film.mkv", "Supprime.mkv"), playlistRepo.getAllPlaylists().single().videoNames)
+
+        viewModel.deletePlaylist(viewModel.uiState.value.playlists.single())
+        settle()
+        assertEquals(null, names())
+        undoable.last().undo()
+        settle()
+        assertEquals(listOf("Show", "Film.mkv", "Supprime.mkv"), playlistRepo.getAllPlaylists().single().videoNames)
+    }
+
+    /** [advanceUntilIdle] ne termine pas les collectes de [backgroundScope] déclenchées en dernier. */
+    private fun TestScope.settle() {
+        advanceUntilIdle()
+        runCurrent()
+    }
+
     private class DummyContainer(
         overridePlaylistRepo: PlaylistRepository,
         overrideOsRepo: OpenSubtitlesRepository,
@@ -91,14 +142,17 @@ class PlaylistsViewModelTest {
         overrideVideoRepository = overrideVideoRepo,
     )
 
-    private class FakeScanner : MediaScanner {
-        override fun scanVideoFiles(): List<VideoItem> = emptyList()
+    private class FakeScanner(
+        private val raw: List<VideoItem> = emptyList(),
+        private val grouped: List<VideoItem> = emptyList(),
+    ) : MediaScanner {
+        override fun scanVideoFiles(): List<VideoItem> = raw
         override fun scanAndGroup(
             whitelistedVideos: Set<String>,
             movieCollections: Map<String, MovieCollection>,
             releaseDates: Map<String, String>,
             rawVideos: List<VideoItem>?,
-        ): List<VideoItem> = emptyList()
+        ): List<VideoItem> = grouped
     }
 
     private class FakePlaylistDao : PlaylistDao {

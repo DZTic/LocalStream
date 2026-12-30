@@ -1,6 +1,5 @@
 package com.localstream.app.ui.navigation
 
-import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -32,14 +31,15 @@ import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.ui.components.LocalStreamBottomBar
 import com.localstream.app.ui.home.HomeViewModel
 import com.localstream.app.ui.library.LibraryViewModel
+import com.localstream.app.ui.permission.StorageAccess
 import com.localstream.app.ui.permission.StoragePermissions
 import com.localstream.app.ui.screens.DetailsScreen
 import com.localstream.app.ui.screens.HistoryScreen
 import com.localstream.app.ui.screens.HomeScreen
 import com.localstream.app.ui.screens.LibraryScreen
 import com.localstream.app.ui.screens.PermissionScreen
-import com.localstream.app.ui.player.PlayerActivity
 import com.localstream.app.ui.player.PlayerScreen
+import com.localstream.app.ui.player.rememberVideoLauncher
 import com.localstream.app.ui.screens.PlaylistsScreen
 import com.localstream.app.ui.screens.SearchScreen
 import com.localstream.app.ui.screens.SettingsScreen
@@ -61,10 +61,11 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
     val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(libraryViewModel))
 
     // Permission stockage : re-vérifiée à chaque retour au premier plan.
-    var storageGranted by remember { mutableStateOf(StoragePermissions.hasStoragePermission(context)) }
+    var storageAccess by remember { mutableStateOf(StoragePermissions.access(context)) }
+    val storageGranted = storageAccess != StorageAccess.DENIED
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        storageGranted = StoragePermissions.hasStoragePermission(context)
-        if (storageGranted) libraryViewModel.refreshIfChanged()
+        storageAccess = StoragePermissions.access(context)
+        if (storageAccess != StorageAccess.DENIED) libraryViewModel.refreshIfChanged()
     }
 
     LaunchedEffect(storageGranted) {
@@ -76,7 +77,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
         ) {
-            PermissionScreen(onPermissionGranted = { storageGranted = true })
+            PermissionScreen(onPermissionGranted = { storageAccess = StoragePermissions.access(context) })
         }
         return
     }
@@ -100,12 +101,9 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
     val openDetailsByName: (String) -> Unit = { name ->
         navController.navigate(Routes.details(name))
     }
-    val openPlayer: (VideoItem) -> Unit = { video ->
-        context.startActivity(PlayerActivity.createIntent(context, video.name))
-    }
-    val openPlayerByName: (String) -> Unit = { name ->
-        context.startActivity(PlayerActivity.createIntent(context, name))
-    }
+    val launchVideo = rememberVideoLauncher(container)
+    val openPlayer: (VideoItem) -> Unit = { video -> launchVideo(video.name, emptyList()) }
+    val openPlayerByName: (String) -> Unit = { name -> launchVideo(name, emptyList()) }
 
     Scaffold(
         containerColor = Black,
@@ -148,6 +146,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
                     onLogoClick = resetToHome,
                     onSearchClick = openSearch,
                     onSettingsClick = openSettings,
+                    isAccessPartial = storageAccess == StorageAccess.PARTIAL,
                 )
             }
             composable(Routes.LIBRARY) {
@@ -173,6 +172,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
                     displayData = uiState.displayData,
                     onQueryChange = libraryViewModel::onSearchChange,
                     onOpenDetails = openDetails,
+                    onPlayUrl = openPlayerByName,
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -182,6 +182,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
                     onSearchClick = openSearch,
                     onSettingsClick = openSettings,
                     onOpenDetails = openDetailsByName,
+                    onPlayAll = { queue -> queue.firstOrNull()?.let { launchVideo(it, queue) } },
                 )
             }
             composable(Routes.HISTORY) {
@@ -205,7 +206,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
             ) { entry ->
                 val argId = entry.arguments?.getString(Routes.ARG_ID).orEmpty()
                 DetailsScreen(
-                    id = Uri.decode(argId),
+                    id = argId,
                     onBack = { navController.popBackStack() },
                     onPlayVideo = openPlayerByName,
                 )
@@ -216,7 +217,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
             ) { entry ->
                 val argId = entry.arguments?.getString(Routes.ARG_ID).orEmpty()
                 PlayerScreen(
-                    videoName = Uri.decode(argId),
+                    videoName = argId,
                     onBack = { navController.popBackStack() },
                 )
             }

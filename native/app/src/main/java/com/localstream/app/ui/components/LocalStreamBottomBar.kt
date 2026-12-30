@@ -10,8 +10,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.localstream.app.ui.navigation.TopLevelDestination
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red500
-import com.localstream.app.ui.theme.Zinc500
+import com.localstream.app.ui.theme.Zinc400
 
 /**
  * Barre de navigation basse (4 onglets), équivalent Compose de `BottomNav.tsx`.
@@ -36,14 +37,14 @@ fun LocalStreamBottomBar(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = Red500,
-                    selectedTextColor = Red500,
-                    unselectedIconColor = Zinc500,
-                    unselectedTextColor = Zinc500,
+                    selectedTextColor = Red400,
+                    unselectedIconColor = Zinc400,
+                    unselectedTextColor = Zinc400,
                 ),
             )
         }

@@ -1,6 +1,9 @@
 package com.localstream.app.ui.screens
 
 import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import com.localstream.app.ui.theme.AppIcons
@@ -62,6 +66,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.localstream.app.LocalStreamApplication
+import com.localstream.app.data.local.SubtitleImporter
+import com.localstream.app.domain.model.AttachedSubtitle
 import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.Formatters
 import com.localstream.app.domain.TitleCleaner
@@ -69,19 +75,24 @@ import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.ui.components.PlaylistBottomSheet
 import com.localstream.app.ui.details.DetailsUiState
 import com.localstream.app.ui.details.DetailsViewModel
+import com.localstream.app.ui.details.MatchCorrectionSheet
+import com.localstream.app.ui.details.MatchCorrectionViewModel
 import com.localstream.app.ui.details.EpisodeUiState
 import com.localstream.app.ui.subtitles.SubtitlePickerSheet
 import com.localstream.app.ui.subtitles.SubtitlePickerViewModel
 import com.localstream.app.ui.theme.Black
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc300
-import com.localstream.app.ui.theme.Zinc500
+import com.localstream.app.ui.theme.Zinc400
 import com.localstream.app.ui.theme.Zinc700
 import com.localstream.app.ui.theme.Zinc800
 import com.localstream.app.ui.theme.Zinc900
 
 private val WatchedGreen = Color(0xFF16A34A)
+
+private const val SUBTITLE_ADDED_MESSAGE = "Sous-titres ajoutés. Ils s'afficheront à la prochaine lecture."
 
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
@@ -93,10 +104,9 @@ fun DetailsScreen(
     val context = LocalContext.current
     val container = (context.applicationContext as LocalStreamApplication).container
 
-    val decodedId = remember(id) { Uri.decode(id) }
     val detailsViewModel: DetailsViewModel = viewModel(
-        key = decodedId,
-        factory = DetailsViewModel.factory(decodedId, container),
+        key = id,
+        factory = DetailsViewModel.factory(id, container),
     )
     val subtitlePickerViewModel: SubtitlePickerViewModel = viewModel(
         factory = SubtitlePickerViewModel.factory(container),
@@ -126,6 +136,18 @@ fun DetailsScreen(
         )
     }
 
+    val subtitleTarget = uiState.activeEpisodeName ?: videoGroup?.name ?: id
+    val showSubtitleResult: (Boolean) -> Unit = { isAdded ->
+        val message = if (isAdded) SUBTITLE_ADDED_MESSAGE else "Fichier illisible, vide ou de plus de 10 Mo."
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+    val subtitleFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            showSubtitleSheet = false
+            detailsViewModel.importSubtitle(subtitleTarget, uri.toString(), showSubtitleResult)
+        }
+    }
+
     if (showSubtitleSheet) {
         SubtitlePickerSheet(
             uiState = subtitleUiState,
@@ -133,9 +155,37 @@ fun DetailsScreen(
             onQueryChange = subtitlePickerViewModel::onQueryChange,
             onSearch = subtitlePickerViewModel::searchOpenSubtitles,
             onDownload = subtitlePickerViewModel::downloadSubtitle,
-            onPickLocal = {},
-            onSubtitleSelected = { showSubtitleSheet = false },
+            onPickLocal = { subtitleFilePicker.launch(SubtitleImporter.PICKER_MIME_TYPES) },
+            onSubtitleSelected = { subtitle, file ->
+                val attached = AttachedSubtitle(subtitle.filename, Uri.fromFile(file).toString(), subtitle.language)
+                detailsViewModel.attachSubtitle(subtitleTarget, attached)
+                showSubtitleResult(true)
+            },
+            targetLabel = uiState.activeEpisodeLabel,
             onDismiss = { showSubtitleSheet = false },
+        )
+    }
+
+    var videoToCorrect by remember { mutableStateOf<VideoItem?>(null) }
+    val matchCorrectionViewModel: MatchCorrectionViewModel = viewModel(
+        factory = MatchCorrectionViewModel.factory(container.tmdbRepository),
+    )
+    videoToCorrect?.let { video ->
+        val correctionState by matchCorrectionViewModel.uiState.collectAsStateWithLifecycle()
+        MatchCorrectionSheet(
+            fileName = video.fileName,
+            uiState = correctionState,
+            onQueryChange = matchCorrectionViewModel::onQueryChange,
+            onSearch = matchCorrectionViewModel::search,
+            onChoose = { match ->
+                matchCorrectionViewModel.choose(video, match) {
+                    videoToCorrect = null
+                    Toast.makeText(context, "Correspondance enregistrée", Toast.LENGTH_SHORT).show()
+                    // Un film corrigé peut quitter la saga affichée.
+                    if (video.name != videoGroup?.name) onBack()
+                }
+            },
+            onDismiss = { videoToCorrect = null },
         )
     }
 
@@ -171,6 +221,12 @@ fun DetailsScreen(
                         onToggleWatched = detailsViewModel::toggleGroupWatched,
                         onShowPlaylistSheet = { showPlaylistSheet = true },
                         onRefreshTmdb = detailsViewModel::refreshTmdbMetadata,
+                        onCorrectMatch = uiState.correctableVideo?.let { video ->
+                            {
+                                matchCorrectionViewModel.start(TitleCleaner.getCleanTitle(video.name))
+                                videoToCorrect = video
+                            }
+                        },
                         onShowSubtitleSheet = { showSubtitleSheet = true },
                     )
 
@@ -290,7 +346,7 @@ private fun DetailsTitleAndBadges(
         }
         Text(
             text = badgeText,
-            color = Red600,
+            color = Red400,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
         )
@@ -319,6 +375,7 @@ private fun DetailsActionButtons(
     onToggleWatched: () -> Unit,
     onShowPlaylistSheet: () -> Unit,
     onRefreshTmdb: () -> Unit,
+    onCorrectMatch: (() -> Unit)?,
     onShowSubtitleSheet: () -> Unit,
 ) {
     FlowRow(
@@ -327,40 +384,7 @@ private fun DetailsActionButtons(
         modifier = Modifier.fillMaxWidth(),
     ) {
         val playVideoTarget = uiState.activeEpisodeName ?: videoGroup?.name ?: id
-        val playLabel by remember(
-            videoGroup?.isSeriesGroup,
-            videoGroup?.isTvSeries,
-            uiState.activeEpisodeLabel,
-            uiState.activeEpisodeNumber,
-            uiState.watchPositionMs,
-        ) {
-            derivedStateOf {
-                when {
-                    videoGroup?.isSeriesGroup == true || videoGroup?.isTvSeries == true -> {
-                        val epLabel = uiState.activeEpisodeLabel ?: "Ép. ${uiState.activeEpisodeNumber ?: 1}"
-                        if (uiState.watchPositionMs > 0L) {
-                            "REPRENDRE $epLabel (${Formatters.formatDuration(uiState.watchPositionMs / 1000L)})"
-                        } else {
-                            "LECTURE $epLabel"
-                        }
-                    }
-                    uiState.watchPositionMs > 0L -> {
-                        "REPRENDRE À ${Formatters.formatDuration(uiState.watchPositionMs / 1000L)}"
-                    }
-                    else -> {
-                        "LECTURE"
-                    }
-                }
-            }
-        }
-        Button(
-            onClick = { onPlayVideo(playVideoTarget) },
-            colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Color.Black),
-            shape = RoundedCornerShape(4.dp),
-        ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-            Text(text = playLabel, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp))
-        }
+        PlayButton(playLabel(uiState, videoGroup), uiState.isPlayable, onClick = { onPlayVideo(playVideoTarget) })
 
         Button(
             onClick = onToggleWatched,
@@ -394,13 +418,53 @@ private fun DetailsActionButtons(
             Icon(
                 Icons.Filled.Refresh,
                 contentDescription = "Recharger TMDB",
-                tint = if (uiState.isLoadingTmdb) Zinc500 else White,
+                tint = if (uiState.isLoadingTmdb) Zinc400 else White,
             )
         }
 
-        IconButton(onClick = onShowSubtitleSheet) {
-            Icon(AppIcons.ClosedCaption, contentDescription = "Sous-titres", tint = White)
+        onCorrectMatch?.let { correct ->
+            IconButton(onClick = correct) {
+                Icon(Icons.Filled.Edit, contentDescription = "Corriger la correspondance TMDB", tint = White)
+            }
         }
+
+        if (uiState.isPlayable) {
+            IconButton(onClick = onShowSubtitleSheet) {
+                Icon(AppIcons.ClosedCaption, contentDescription = "Sous-titres", tint = White)
+            }
+        }
+    }
+}
+
+private fun playLabel(uiState: DetailsUiState, videoGroup: VideoItem?): String {
+    val position = Formatters.formatDuration(uiState.watchPositionMs / 1000L)
+    val isStarted = uiState.watchPositionMs > 0L
+    if (videoGroup?.isSeriesGroup == true || videoGroup?.isTvSeries == true) {
+        val episode = uiState.activeEpisodeLabel ?: "Ép. ${uiState.activeEpisodeNumber ?: 1}"
+        return if (isStarted) "REPRENDRE $episode ($position)" else "LECTURE $episode"
+    }
+    return if (isStarted) "REPRENDRE À $position" else "LECTURE"
+}
+
+@Composable
+private fun PlayButton(label: String, isPlayable: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = isPlayable,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = White,
+            contentColor = Color.Black,
+            disabledContainerColor = Zinc800,
+            disabledContentColor = Zinc300,
+        ),
+        shape = RoundedCornerShape(4.dp),
+    ) {
+        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+        Text(
+            text = if (isPlayable) label else "FICHIER INTROUVABLE",
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 4.dp),
+        )
     }
 }
 
@@ -427,7 +491,7 @@ private fun DetailsRefreshStatus(uiState: DetailsUiState) {
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = error,
-            color = Red600,
+            color = Red400,
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -447,7 +511,7 @@ private fun DetailsSynopsisSection(overview: String?) {
             )
             Text(
                 text = if (isSynopsisExpanded) "RÉDUIRE" else "LIRE LA SUITE",
-                color = Red600,
+                color = Red400,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 4.dp),
@@ -465,7 +529,7 @@ private fun DetailsTechMetadataChips(videoGroup: VideoItem?) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         videoGroup?.let { item ->
-            val res = Formatters.getResolution(item.name)
+            val res = item.resolution.ifEmpty { Formatters.getResolution(item.fileName) }
             if (res.isNotBlank()) {
                 Text(
                     text = res,
@@ -652,7 +716,7 @@ private fun EpisodeItemRow(
                             ep.progressPercent > 0f -> {
                                 Text(
                                     text = "En cours (${(ep.progressPercent * 100).toInt()}%)",
-                                    color = Red600,
+                                    color = Red400,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -660,7 +724,7 @@ private fun EpisodeItemRow(
                             else -> {
                                 Text(
                                     text = "Non commencé",
-                                    color = Zinc500,
+                                    color = Zinc400,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -713,7 +777,7 @@ private fun EpisodeItemRow(
                         Text("Lecture", color = White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        text = "Fichier : ${ep.video.name}",
+                        text = "Fichier : ${ep.video.fileName}",
                         color = Zinc300.copy(alpha = 0.7f),
                         style = MaterialTheme.typography.labelSmall,
                     )
@@ -729,7 +793,7 @@ private fun EpisodeItemRow(
                             colors = ButtonDefaults.buttonColors(containerColor = Zinc800),
                             shape = RoundedCornerShape(4.dp),
                         ) {
-                            Text("Réinitialiser la progression", color = Red600, style = MaterialTheme.typography.labelSmall)
+                            Text("Réinitialiser la progression", color = Red400, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

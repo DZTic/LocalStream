@@ -18,7 +18,7 @@ object TitleCleaner {
 
     @Suppress("ReturnCount")
     fun extractYear(filename: String): Int? {
-        val nameWithoutExt = filename.replace(EXTENSION_REGEX, "")
+        val nameWithoutExt = VideoNameParser.fileName(filename).replace(EXTENSION_REGEX, "")
         val parenMatch = YEAR_IN_PAREN_REGEX.find(nameWithoutExt)
         if (parenMatch != null) {
             return parenMatch.groupValues[1].toIntOrNull()
@@ -28,7 +28,7 @@ object TitleCleaner {
     }
 
     fun getCleanTitle(filename: String): String {
-        var title = filename.replace(EXTENSION_REGEX, "")
+        var title = VideoNameParser.fileName(filename).replace(EXTENSION_REGEX, "")
         title = title.replace(SEASON_EPISODE_CLEAN_REGEX, "")
         title = title.replace(YEAR_SUFFIX_REGEX, "")
         title = title.replace(SEPARATORS_REGEX, " ")
@@ -87,7 +87,6 @@ object Formatters {
             "|(?<![a-z])[eé]pisode[ ._-]*\\d{1,3}(?!\\d)" +
             "|(?<![a-z0-9])(blu-?ray|bdrip|brrip|web-?rip|web-?dl|dvdrip|hdrip|hdtv|x26[45]|vostfr|truefrench|remux)(?![a-z0-9])",
     )
-    private val seasonFolderRegex = Regex("(?<![a-z])(saison|season)[ ._-]*\\d{1,2}(?!\\d)|^s\\d{1,2}$")
 
     fun formatSize(bytes: Long): String {
         if (bytes <= 0L) return "0 B"
@@ -106,19 +105,33 @@ object Formatters {
         return if (h > 0) "${h}h ${m}m" else "${m}m"
     }
 
-    fun getResolution(name: String): String = when {
-        name.contains("2160p", ignoreCase = true) ||
-            name.contains("4k", ignoreCase = true) ||
-            name.contains("uhd", ignoreCase = true) -> "4K"
-        name.contains("1440p", ignoreCase = true) -> "2K"
-        name.contains("1080p", ignoreCase = true) ||
-            name.contains("fhd", ignoreCase = true) -> "1080p"
-        name.contains("720p", ignoreCase = true) ||
-            name.contains("hd", ignoreCase = true) -> "720p"
-        name.contains("480p", ignoreCase = true) ||
-            name.contains("sd", ignoreCase = true) -> "SD"
-        else -> ""
+    /** Qualité indiquée dans le nom de fichier, vide si aucune. */
+    fun getResolution(name: String): String =
+        resolutionTags.firstOrNull { (regex, _) -> regex.containsMatchIn(name) }?.second.orEmpty()
+
+    /** Qualité réelle, d'après les dimensions de l'image. Vide si elles sont inconnues. */
+    fun getResolution(width: Int, height: Int): String {
+        // Un film en 2,39:1 a la largeur d'un 1080p mais seulement 800 lignes : la largeur prime.
+        val longSide = maxOf(width, height)
+        val shortSide = minOf(width, height)
+        return when {
+            shortSide <= 0 -> ""
+            longSide >= 3200 || shortSide >= 1800 -> "4K"
+            longSide >= 2300 || shortSide >= 1300 -> "2K"
+            longSide >= 1700 || shortSide >= 950 -> "1080p"
+            longSide >= 1150 || shortSide >= 650 -> "720p"
+            else -> "SD"
+        }
     }
+
+    /** Mots entiers seulement : « Wednesday » ne contient pas « SD », ni « HDTV » « HD ». */
+    private val resolutionTags = listOf(
+        "2160p|4k|uhd" to "4K",
+        "1440p" to "2K",
+        "1080[pi]|fhd" to "1080p",
+        "720p|hd" to "720p",
+        "480p|576p|sd" to "SD",
+    ).map { (tags, label) -> Regex("(?<![a-z0-9])(?:$tags)(?![a-z0-9])", RegexOption.IGNORE_CASE) to label }
 
     private fun mayMatchPersonalPattern(name: String): Boolean {
         if (name.isEmpty()) return false
@@ -146,11 +159,8 @@ object Formatters {
         return hasPersonalName || (isShort && !looksLikeEpisodeOrRelease(n, path))
     }
 
-    private fun looksLikeEpisodeOrRelease(lowercaseName: String, path: String): Boolean {
-        if (episodeOrReleaseRegex.containsMatchIn(lowercaseName)) return true
-        val folder = VideoNameParser.parentFolder(path).substringAfterLast('/').lowercase()
-        return seasonFolderRegex.containsMatchIn(folder)
-    }
+    private fun looksLikeEpisodeOrRelease(lowercaseName: String, path: String): Boolean =
+        episodeOrReleaseRegex.containsMatchIn(lowercaseName) || VideoNameParser.isInSeasonFolder(path)
 }
 
 object TmdbUrls {

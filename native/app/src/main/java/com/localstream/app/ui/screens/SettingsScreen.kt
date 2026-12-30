@@ -58,10 +58,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.localstream.app.LocalStreamApplication
 import com.localstream.app.R
 import com.localstream.app.ui.components.TopBar
+import com.localstream.app.ui.settings.AboutSection
 import com.localstream.app.ui.settings.SettingsViewModel
 import com.localstream.app.ui.settings.VideoVisibilitySection
 import com.localstream.app.ui.settings.VideoVisibilityViewModel
 import com.localstream.app.ui.theme.Black
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc800
@@ -217,7 +219,7 @@ fun SettingsScreen(
                                 )
                                 Text(
                                     text = msg,
-                                    color = if (isSuccess) White else Red600,
+                                    color = if (isSuccess) White else Red400,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -315,7 +317,7 @@ fun SettingsScreen(
                         val isConnected = uiState.osLoginStatus == "Connecté" 
                         Text(
                             text = stringResource(R.string.settings_opensubtitles_status, uiState.osLoginStatus),
-                            color = if (isConnected) White else Red600,
+                            color = if (isConnected) White else Red400,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
                         )
@@ -388,6 +390,15 @@ fun SettingsScreen(
                         }
                     }
 
+                    if (uiState.playerMode == "external" && uiState.installedPlayers.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.settings_player_none_found),
+                            color = White.copy(alpha = 0.7f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+
                     if (uiState.playerMode == "external" && uiState.installedPlayers.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
                         ExposedDropdownMenuBox(
@@ -437,6 +448,8 @@ fun SettingsScreen(
             VideoVisibilitySection(
                 viewModel = viewModel(factory = VideoVisibilityViewModel.factory(container)),
             )
+
+            AboutSection()
 
             // Section Syst?me
             Button(

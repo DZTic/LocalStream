@@ -1,6 +1,7 @@
 package com.localstream.app.ui.player
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -24,6 +27,7 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.localstream.app.ui.theme.AppIcons
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc800
@@ -46,6 +51,8 @@ fun TracksSelectionSheet(
     subtitleTracks: List<SubtitleTrackUiState>,
     subtitleOffsetMs: Long = 0L,
     isAudioBoostEnabled: Boolean = false,
+    subtitleScale: Float = 1f,
+    onSelectSubtitleScale: (Float) -> Unit = {},
     onSelectAudio: (String) -> Unit,
     onSelectSubtitle: (String?) -> Unit,
     onAdjustSubtitleOffset: (Long) -> Unit = {},
@@ -104,15 +111,16 @@ fun TracksSelectionSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSelectAudio(track.id) }
+                            .clickable(enabled = track.isSupported) { onSelectAudio(track.id) }
                             .padding(vertical = 6.dp),
                     ) {
                         RadioButton(
                             selected = track.isSelected,
+                            enabled = track.isSupported,
                             onClick = { onSelectAudio(track.id) },
                             colors = RadioButtonDefaults.colors(selectedColor = Red600),
                         )
-                        Text(track.label, color = White, fontSize = 14.sp)
+                        Text(track.label, color = if (track.isSupported) White else Color.Gray, fontSize = 14.sp)
                     }
                 }
             }
@@ -161,6 +169,8 @@ fun TracksSelectionSheet(
 
             if (subtitleTracks.any { it.isSelected }) {
                 SubtitleOffsetControls(subtitleOffsetMs, onAdjustSubtitleOffset, onResetSubtitleOffset)
+                Spacer(modifier = Modifier.height(12.dp))
+                SubtitleScaleControls(subtitleScale, onSelectSubtitleScale)
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -194,6 +204,28 @@ fun TracksSelectionSheet(
     }
 }
 
+private val SUBTITLE_SCALES = listOf("Petite" to 0.8f, "Normale" to 1f, "Grande" to 1.3f, "Très grande" to 1.6f)
+
+@Composable
+private fun SubtitleScaleControls(scale: Float, onSelectScale: (Float) -> Unit) {
+    Text("Taille des sous-titres", color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        SUBTITLE_SCALES.forEach { (label, value) ->
+            FilterChip(
+                selected = scale == value,
+                onClick = { onSelectScale(value) },
+                label = { Text(label) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Red600,
+                    selectedLabelColor = White,
+                    containerColor = Zinc800,
+                    labelColor = White,
+                ),
+            )
+        }
+    }
+}
+
 @Composable
 private fun SubtitleOffsetControls(
     subtitleOffsetMs: Long,
@@ -213,22 +245,27 @@ private fun SubtitleOffsetControls(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
                 modifier = Modifier.weight(1f),
             ) {
-                Text("-0.5s", fontSize = 11.sp)
+                Text("-0.5s", fontSize = 12.sp)
             }
             OutlinedButton(
                 onClick = { onAdjustSubtitleOffset(-100L) },
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
                 modifier = Modifier.weight(1f),
             ) {
-                Text("-0.1s", fontSize = 11.sp)
+                Text("-0.1s", fontSize = 12.sp)
             }
             Text(
                 text = "${if (subtitleOffsetMs >= 0) "+$subtitleOffsetMs" else "$subtitleOffsetMs"}ms",
-                color = Red600,
+                color = Red400,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
-                    .clickable(enabled = subtitleOffsetMs != 0L, onClick = onResetSubtitleOffset)
+                    .clickable(
+                        enabled = subtitleOffsetMs != 0L,
+                        onClickLabel = "Remettre à zéro",
+                        onClick = onResetSubtitleOffset,
+                    )
+                    .minimumInteractiveComponentSize()
                     .padding(horizontal = 4.dp),
             )
             OutlinedButton(
@@ -236,14 +273,14 @@ private fun SubtitleOffsetControls(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
                 modifier = Modifier.weight(1f),
             ) {
-                Text("+0.1s", fontSize = 11.sp)
+                Text("+0.1s", fontSize = 12.sp)
             }
             OutlinedButton(
                 onClick = { onAdjustSubtitleOffset(500L) },
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
                 modifier = Modifier.weight(1f),
             ) {
-                Text("+0.5s", fontSize = 11.sp)
+                Text("+0.5s", fontSize = 12.sp)
             }
         }
     }
