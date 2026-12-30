@@ -1,6 +1,9 @@
 package com.localstream.app.ui.screens
 
 import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,6 +65,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.localstream.app.LocalStreamApplication
+import com.localstream.app.data.local.SubtitleImporter
+import com.localstream.app.domain.model.AttachedSubtitle
 import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.Formatters
 import com.localstream.app.domain.TitleCleaner
@@ -83,6 +88,8 @@ import com.localstream.app.ui.theme.Zinc900
 
 private val WatchedGreen = Color(0xFF16A34A)
 
+private const val SUBTITLE_ADDED_MESSAGE = "Sous-titres ajoutés. Ils s'afficheront à la prochaine lecture."
+
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
 fun DetailsScreen(
@@ -93,10 +100,9 @@ fun DetailsScreen(
     val context = LocalContext.current
     val container = (context.applicationContext as LocalStreamApplication).container
 
-    val decodedId = remember(id) { Uri.decode(id) }
     val detailsViewModel: DetailsViewModel = viewModel(
-        key = decodedId,
-        factory = DetailsViewModel.factory(decodedId, container),
+        key = id,
+        factory = DetailsViewModel.factory(id, container),
     )
     val subtitlePickerViewModel: SubtitlePickerViewModel = viewModel(
         factory = SubtitlePickerViewModel.factory(container),
@@ -126,6 +132,18 @@ fun DetailsScreen(
         )
     }
 
+    val subtitleTarget = uiState.activeEpisodeName ?: videoGroup?.name ?: id
+    val showSubtitleResult: (Boolean) -> Unit = { isAdded ->
+        val message = if (isAdded) SUBTITLE_ADDED_MESSAGE else "Fichier illisible, vide ou de plus de 10 Mo."
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
+    val subtitleFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            showSubtitleSheet = false
+            detailsViewModel.importSubtitle(subtitleTarget, uri.toString(), showSubtitleResult)
+        }
+    }
+
     if (showSubtitleSheet) {
         SubtitlePickerSheet(
             uiState = subtitleUiState,
@@ -133,8 +151,13 @@ fun DetailsScreen(
             onQueryChange = subtitlePickerViewModel::onQueryChange,
             onSearch = subtitlePickerViewModel::searchOpenSubtitles,
             onDownload = subtitlePickerViewModel::downloadSubtitle,
-            onPickLocal = {},
-            onSubtitleSelected = { showSubtitleSheet = false },
+            onPickLocal = { subtitleFilePicker.launch(SubtitleImporter.PICKER_MIME_TYPES) },
+            onSubtitleSelected = { subtitle, file ->
+                val attached = AttachedSubtitle(subtitle.filename, Uri.fromFile(file).toString(), subtitle.language)
+                detailsViewModel.attachSubtitle(subtitleTarget, attached)
+                showSubtitleResult(true)
+            },
+            targetLabel = uiState.activeEpisodeLabel,
             onDismiss = { showSubtitleSheet = false },
         )
     }
@@ -353,14 +376,7 @@ private fun DetailsActionButtons(
                 }
             }
         }
-        Button(
-            onClick = { onPlayVideo(playVideoTarget) },
-            colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Color.Black),
-            shape = RoundedCornerShape(4.dp),
-        ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-            Text(text = playLabel, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp))
-        }
+        PlayButton(playLabel, uiState.isPlayable, onClick = { onPlayVideo(playVideoTarget) })
 
         Button(
             onClick = onToggleWatched,
@@ -398,9 +414,33 @@ private fun DetailsActionButtons(
             )
         }
 
-        IconButton(onClick = onShowSubtitleSheet) {
-            Icon(AppIcons.ClosedCaption, contentDescription = "Sous-titres", tint = White)
+        if (uiState.isPlayable) {
+            IconButton(onClick = onShowSubtitleSheet) {
+                Icon(AppIcons.ClosedCaption, contentDescription = "Sous-titres", tint = White)
+            }
         }
+    }
+}
+
+@Composable
+private fun PlayButton(label: String, isPlayable: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = isPlayable,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = White,
+            contentColor = Color.Black,
+            disabledContainerColor = Zinc800,
+            disabledContentColor = Zinc300,
+        ),
+        shape = RoundedCornerShape(4.dp),
+    ) {
+        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+        Text(
+            text = if (isPlayable) label else "FICHIER INTROUVABLE",
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 4.dp),
+        )
     }
 }
 

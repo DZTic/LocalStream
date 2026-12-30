@@ -68,6 +68,8 @@ fun VideoCard(
     onResetProgress: () -> Unit,
     modifier: Modifier = Modifier,
     episodeLabel: String? = null,
+    /** Bouton propre à l'écran, dans le coin bas droit de l'affiche. */
+    cornerAction: (@Composable () -> Unit)? = null,
 ) {
     val title = video.cleanTitle ?: remember(video.name, video.seriesName, video.isSeriesGroup) {
         VideoUiSelectors.displayTitle(video)
@@ -140,11 +142,11 @@ fun VideoCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .size(28.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.6f))
-                        .clickable(onClick = onResetProgress),
+                        .clickable(onClick = onResetProgress)
+                        .padding(10.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -156,23 +158,11 @@ fun VideoCard(
                 }
             }
 
-            // Barre de progression rouge — bas de la vignette.
-            if (progress > 0.0 && progress < 100.0) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .background(ProgressTrack),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth((progress / 100.0).toFloat().coerceIn(0f, 1f))
-                            .height(4.dp)
-                            .background(Red600),
-                    )
-                }
+            cornerAction?.let { action ->
+                Box(modifier = Modifier.align(Alignment.BottomEnd)) { action() }
             }
+
+            ProgressBar(progress, modifier = Modifier.align(Alignment.BottomStart))
         }
 
         // Titre sous la vignette.
@@ -196,6 +186,25 @@ fun VideoCard(
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp),
             )
         }
+    }
+}
+
+/** Barre de progression rouge, en bas de la vignette d'une vidéo commencée. */
+@Composable
+private fun ProgressBar(progress: Double, modifier: Modifier = Modifier) {
+    if (progress <= 0.0 || progress >= 100.0) return
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .background(ProgressTrack),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth((progress / 100.0).toFloat().coerceIn(0f, 1f))
+                .height(4.dp)
+                .background(Red600),
+        )
     }
 }
 

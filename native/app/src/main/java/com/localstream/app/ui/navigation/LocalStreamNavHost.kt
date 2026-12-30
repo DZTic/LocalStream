@@ -1,6 +1,5 @@
 package com.localstream.app.ui.navigation
 
-import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -39,8 +38,8 @@ import com.localstream.app.ui.screens.HistoryScreen
 import com.localstream.app.ui.screens.HomeScreen
 import com.localstream.app.ui.screens.LibraryScreen
 import com.localstream.app.ui.screens.PermissionScreen
-import com.localstream.app.ui.player.PlayerActivity
 import com.localstream.app.ui.player.PlayerScreen
+import com.localstream.app.ui.player.rememberVideoLauncher
 import com.localstream.app.ui.screens.PlaylistsScreen
 import com.localstream.app.ui.screens.SearchScreen
 import com.localstream.app.ui.screens.SettingsScreen
@@ -102,12 +101,9 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
     val openDetailsByName: (String) -> Unit = { name ->
         navController.navigate(Routes.details(name))
     }
-    val openPlayer: (VideoItem) -> Unit = { video ->
-        context.startActivity(PlayerActivity.createIntent(context, video.name))
-    }
-    val openPlayerByName: (String) -> Unit = { name ->
-        context.startActivity(PlayerActivity.createIntent(context, name))
-    }
+    val launchVideo = rememberVideoLauncher(container)
+    val openPlayer: (VideoItem) -> Unit = { video -> launchVideo(video.name, emptyList()) }
+    val openPlayerByName: (String) -> Unit = { name -> launchVideo(name, emptyList()) }
 
     Scaffold(
         containerColor = Black,
@@ -176,6 +172,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
                     displayData = uiState.displayData,
                     onQueryChange = libraryViewModel::onSearchChange,
                     onOpenDetails = openDetails,
+                    onPlayUrl = openPlayerByName,
                     onBack = { navController.popBackStack() },
                 )
             }
@@ -185,6 +182,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
                     onSearchClick = openSearch,
                     onSettingsClick = openSettings,
                     onOpenDetails = openDetailsByName,
+                    onPlayAll = { queue -> queue.firstOrNull()?.let { launchVideo(it, queue) } },
                 )
             }
             composable(Routes.HISTORY) {
@@ -208,7 +206,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
             ) { entry ->
                 val argId = entry.arguments?.getString(Routes.ARG_ID).orEmpty()
                 DetailsScreen(
-                    id = Uri.decode(argId),
+                    id = argId,
                     onBack = { navController.popBackStack() },
                     onPlayVideo = openPlayerByName,
                 )
@@ -219,7 +217,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
             ) { entry ->
                 val argId = entry.arguments?.getString(Routes.ARG_ID).orEmpty()
                 PlayerScreen(
-                    videoName = Uri.decode(argId),
+                    videoName = argId,
                     onBack = { navController.popBackStack() },
                 )
             }

@@ -1,5 +1,6 @@
 package com.localstream.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,11 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import com.localstream.app.ui.theme.AppIcons
 import androidx.compose.material3.AlertDialog
@@ -26,6 +30,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,13 +54,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.localstream.app.LocalStreamApplication
+import com.localstream.app.domain.VideoUiSelectors
 import com.localstream.app.domain.model.PlaylistInfo
+import com.localstream.app.domain.model.VideoDisplayData
 import com.localstream.app.ui.components.TopBar
+import com.localstream.app.ui.components.UndoSnackbarHost
 import com.localstream.app.ui.components.VideoCard
+import com.localstream.app.ui.playlists.PlaylistEntry
 import com.localstream.app.ui.playlists.PlaylistsViewModel
 import com.localstream.app.ui.theme.Black
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
+import com.localstream.app.ui.theme.Zinc400
 import com.localstream.app.ui.theme.Zinc800
 import com.localstream.app.ui.theme.Zinc900
 
@@ -64,6 +77,7 @@ fun PlaylistsScreen(
     onSearchClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onOpenDetails: (String) -> Unit = {},
+    onPlayAll: (List<String>) -> Unit = {},
 ) {
     val context = LocalContext.current
     val container = (context.applicationContext as LocalStreamApplication).container
@@ -114,136 +128,233 @@ fun PlaylistsScreen(
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Black),
-    ) {
-        TopBar(
-            solid = true,
-            showSearch = true,
-            isFetchingMetadata = false,
-            onLogoClick = onLogoClick,
-            onSearchClick = onSearchClick,
-            onSettingsClick = onSettingsClick,
-        )
+    BackHandler(enabled = uiState.selectedPlaylist != null) { viewModel.selectPlaylist(null) }
 
-        val selected = uiState.selectedPlaylist
-        if (selected != null) {
-            // Detailed playlist view
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                IconButton(onClick = { viewModel.selectPlaylist(null) }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = White)
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = selected.name,
-                        color = White,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "${selected.videoNames.size} vidéo(s)",
-                        color = White.copy(alpha = 0.6f),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                Button(
-                    onClick = {
-                        uiState.selectedPlaylistVideos.firstOrNull()?.let { onOpenDetails(it.name) }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = Black),
-                    shape = RoundedCornerShape(4.dp),
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                    Text("Tout lire", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp))
-                }
-                IconButton(onClick = { viewModel.deletePlaylist(selected.id) }) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Supprimer", tint = Red600)
-                }
-            }
-
-            if (uiState.selectedPlaylistVideos.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Cette playlist est vide.", color = White.copy(alpha = 0.6f))
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 110.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(16.dp),
-                ) {
-                    items(
-                        items = uiState.selectedPlaylistVideos,
-                        key = { it.name },
-                        contentType = { "video_card" },
-                    ) { video ->
-                        val meta = uiState.metadata[video.name]
-                        VideoCard(
-                            video = video,
-                            posterUrl = meta?.posterUrl(),
-                            isWatched = false,
-                            progress = 0.0,
-                            showResetProgress = false,
-                            onClick = { onOpenDetails(video.name) },
-                            onResetProgress = {},
-                        )
-                    }
-                }
-            }
-        } else {
-            // List of playlists view
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                Text(
-                    text = "Vos Listes",
-                    color = White,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+    Box(modifier = Modifier.fillMaxSize().background(Black)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopBar(
+                solid = true,
+                showSearch = true,
+                isFetchingMetadata = false,
+                onLogoClick = onLogoClick,
+                onSearchClick = onSearchClick,
+                onSettingsClick = onSettingsClick,
+            )
+            val selected = uiState.selectedPlaylist
+            if (selected != null) {
+                PlaylistHeader(
+                    playlist = selected,
+                    unavailableCount = uiState.entries.count { !it.isAvailable },
+                    canPlay = uiState.entries.any { it.isAvailable },
+                    onBack = { viewModel.selectPlaylist(null) },
+                    onPlayAll = { onPlayAll(uiState.playQueue) },
+                    onDelete = { viewModel.deletePlaylist(selected) },
                 )
-                Button(
-                    onClick = { showCreateDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = Red600),
-                    shape = RoundedCornerShape(4.dp),
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = null)
-                    Text("Nouvelle liste", modifier = Modifier.padding(start = 4.dp))
-                }
-            }
-
-            if (uiState.playlists.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Aucune liste créée pour le moment.", color = White.copy(alpha = 0.6f))
-                }
+                PlaylistContent(
+                    entries = uiState.entries,
+                    displayData = uiState.displayData,
+                    onOpenDetails = onOpenDetails,
+                    onMove = { name, toIndex -> viewModel.moveInPlaylist(selected.id, name, toIndex) },
+                    onRemove = { name -> viewModel.removeFromPlaylist(selected.id, name) },
+                )
             } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 150.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(16.dp),
-                ) {
-                    items(
-                        items = uiState.playlists,
-                        key = { it.id },
-                        contentType = { "playlist_card" },
-                    ) { playlist ->
-                        PlaylistCard(
-                            playlist = playlist,
-                            onClick = { viewModel.selectPlaylist(playlist.id) },
-                        )
-                    }
-                }
+                PlaylistsOverview(
+                    playlists = uiState.playlists,
+                    onCreate = { showCreateDialog = true },
+                    onSelect = { viewModel.selectPlaylist(it.id) },
+                )
+            }
+        }
+        UndoSnackbarHost(viewModel.undoableActions, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+@Composable
+private fun PlaylistHeader(
+    playlist: PlaylistInfo,
+    unavailableCount: Int,
+    canPlay: Boolean,
+    onBack: () -> Unit,
+    onPlayAll: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = White)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = playlist.name,
+                color = White,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = titleCount(playlist.videoNames.size) +
+                    if (unavailableCount > 0) ", dont $unavailableCount introuvable(s)" else "",
+                color = White.copy(alpha = 0.6f),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Button(
+            onClick = onPlayAll,
+            enabled = canPlay,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = White,
+                contentColor = Black,
+                disabledContainerColor = Zinc800,
+                disabledContentColor = Zinc400,
+            ),
+            shape = RoundedCornerShape(4.dp),
+        ) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+            Text("Tout lire", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp))
+        }
+        IconButton(onClick = onDelete) {
+            Icon(Icons.Filled.Delete, contentDescription = "Supprimer la liste", tint = Red400)
+        }
+    }
+}
+
+@Composable
+private fun PlaylistContent(
+    entries: List<PlaylistEntry>,
+    displayData: VideoDisplayData,
+    onOpenDetails: (String) -> Unit,
+    onMove: (name: String, toIndex: Int) -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    if (entries.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Cette playlist est vide.", color = White.copy(alpha = 0.6f))
+        }
+        return
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 110.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(16.dp),
+    ) {
+        itemsIndexed(
+            items = entries,
+            key = { _, entry -> entry.name },
+            contentType = { _, _ -> "video_card" },
+        ) { index, entry ->
+            VideoCard(
+                video = entry.video,
+                posterUrl = VideoUiSelectors.posterUrl(entry.video, displayData),
+                isWatched = VideoUiSelectors.isWatched(entry.video, displayData),
+                progress = VideoUiSelectors.progressOf(entry.video, displayData),
+                episodeLabel = VideoUiSelectors.activeEpisodeLabel(entry.video, displayData),
+                showResetProgress = false,
+                onClick = { onOpenDetails(entry.name) },
+                onResetProgress = {},
+                modifier = Modifier.graphicsLayer { alpha = if (entry.isAvailable) 1f else 0.5f },
+                cornerAction = {
+                    PlaylistEntryMenu(
+                        title = VideoUiSelectors.displayTitle(entry.video),
+                        canMoveBefore = index > 0,
+                        canMoveAfter = index < entries.lastIndex,
+                        onMoveTo = { offset -> onMove(entry.name, index + offset) },
+                        onRemove = { onRemove(entry.name) },
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaylistEntryMenu(
+    title: String,
+    canMoveBefore: Boolean,
+    canMoveAfter: Boolean,
+    onMoveTo: (offset: Int) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var isExpanded by remember { mutableStateOf(false) }
+    IconButton(onClick = { isExpanded = true }) {
+        Icon(
+            Icons.Filled.MoreVert,
+            contentDescription = "Options pour $title",
+            tint = White,
+            modifier = Modifier
+                .background(Black.copy(alpha = 0.6f), CircleShape)
+                .padding(4.dp),
+        )
+        DropdownMenu(expanded = isExpanded, onDismissRequest = { isExpanded = false }, containerColor = Zinc800) {
+            @Composable
+            fun MenuItem(label: String, action: () -> Unit) = DropdownMenuItem(
+                text = { Text(label, color = White) },
+                onClick = {
+                    isExpanded = false
+                    action()
+                },
+            )
+            if (canMoveBefore) MenuItem("Placer avant") { onMoveTo(-1) }
+            if (canMoveAfter) MenuItem("Placer après") { onMoveTo(1) }
+            MenuItem("Retirer de la liste", onRemove)
+        }
+    }
+}
+
+private fun titleCount(count: Int): String = if (count > 1) "$count titres" else "$count titre"
+
+@Composable
+private fun PlaylistsOverview(
+    playlists: List<PlaylistInfo>,
+    onCreate: () -> Unit,
+    onSelect: (PlaylistInfo) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Text(
+            text = "Vos Listes",
+            color = White,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Button(
+            onClick = onCreate,
+            colors = ButtonDefaults.buttonColors(containerColor = Red600),
+            shape = RoundedCornerShape(4.dp),
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Text("Nouvelle liste", modifier = Modifier.padding(start = 4.dp))
+        }
+    }
+
+    if (playlists.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Aucune liste créée pour le moment.", color = White.copy(alpha = 0.6f))
+        }
+    } else {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 150.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(16.dp),
+        ) {
+            items(
+                items = playlists,
+                key = { it.id },
+                contentType = { "playlist_card" },
+            ) { playlist ->
+                PlaylistCard(
+                    playlist = playlist,
+                    onClick = { onSelect(playlist) },
+                )
             }
         }
     }
@@ -289,7 +400,7 @@ private fun PlaylistCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${playlist.videoNames.size} vidéo(s)",
+                text = titleCount(playlist.videoNames.size),
                 color = White.copy(alpha = 0.6f),
                 style = MaterialTheme.typography.bodySmall,
             )

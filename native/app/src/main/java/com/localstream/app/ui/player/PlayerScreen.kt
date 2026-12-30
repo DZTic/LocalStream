@@ -8,7 +8,6 @@ package com.localstream.app.ui.player
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.media.audiofx.LoudnessEnhancer
@@ -17,10 +16,10 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
-import android.provider.OpenableColumns
 import android.util.Rational
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import java.io.File
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -48,6 +47,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +63,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,6 +80,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -91,11 +95,13 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.localstream.app.LocalStreamApplication
-import com.localstream.app.domain.model.VideoItem
+import com.localstream.app.data.local.SubtitleImporter
+import com.localstream.app.domain.PlaybackResolver
 import com.localstream.app.ui.subtitles.SubtitlePickerSheet
 import com.localstream.app.ui.subtitles.SubtitlePickerViewModel
 import com.localstream.app.ui.theme.AppIcons
 import com.localstream.app.ui.theme.Black
+import com.localstream.app.ui.theme.Red500
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc800
@@ -113,9 +119,11 @@ private const val DRAG_SEEK_THROTTLE_MS = 100L
 fun PlayerScreen(
     videoName: String,
     onBack: () -> Unit,
+    queue: List<String> = emptyList(),
     viewModel: PlayerViewModel = run {
         val container = (LocalContext.current.applicationContext as LocalStreamApplication).container
-        viewModel(factory = PlayerViewModel.factory(videoName, container))
+        // Clé : une vidéo lancée pendant qu'une autre est en fenêtre flottante a son propre état.
+        viewModel(key = "$videoName|${queue.hashCode()}", factory = PlayerViewModel.factory(videoName, container, queue))
     },
 ) {
     val context = LocalContext.current
@@ -174,15 +182,7 @@ fun PlayerScreen(
         }
     }
 
-    DisposableEffect(activity) {
-        val window = activity?.window
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-    }
-
-        var isVolumeInitialized by remember { mutableStateOf(false) }
+    var isVolumeInitialized by remember { mutableStateOf(false) }
     var dragStartVolume by remember { mutableFloatStateOf(0f) }
     var dragStartBrightness by remember { mutableFloatStateOf(0f) }
     var dragStartSeekPos by remember { mutableLongStateOf(0L) }
@@ -219,30 +219,26 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(uiState.playerMode, uiState.currentVideo) {
-        val video = uiState.currentVideo
-        if (uiState.playerMode == "external" && video != null) {
-            launchExternalPlayer(context, video, uiState.selectedExternalPlayer)
-            onBack()
-        }
-    }
-
     var showTracksSheet by remember { mutableStateOf(false) }
 
     val subtitleFilePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri?.let {
-            val fileName = resolveDisplayName(context, it)
-            val importedUri = appContainer.subtitleImporter.importFile(it.toString(), fileName)
-            viewModel.addExternalSubtitle(fileName, importedUri ?: it.toString())
+            viewModel.importSubtitle(it.toString())
             showTracksSheet = false
             viewModel.setOnlineSubtitlesSheetVisible(false)
         }
     }
 
+    // TalkBack a besoin de temps pour parcourir les commandes : elles restent alors affichées.
+    val isTouchExplorationEnabled = remember(context) {
+        val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        manager?.isTouchExplorationEnabled == true
+    }
     LaunchedEffect(uiState.isControlsVisible, uiState.isPlaying, uiState.isLocked) {
-        if (uiState.isControlsVisible && uiState.isPlaying && !uiState.isLocked) {
+        val canAutoHide = !uiState.isLocked && !isTouchExplorationEnabled
+        if (uiState.isControlsVisible && uiState.isPlaying && canAutoHide) {
             delay(CONTROLS_TIMEOUT_MS)
             viewModel.setControlsVisible(false)
         }
@@ -336,12 +332,10 @@ fun PlayerScreen(
     }
 
     DisposableEffect(lifecycleOwner, exoPlayer) {
+        // ON_STOP et non ON_PAUSE : en fenêtre flottante l'activité est en pause mais reste visible.
+        // Fermer cette fenêtre, éteindre l'écran ou changer d'app déclenche ON_STOP.
         val observer = LifecycleEventObserver { _, event ->
-            val isEnteringPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                activity?.isInPictureInPictureMode == true
-            if (event == Lifecycle.Event.ON_PAUSE && !isEnteringPip) {
-                exoPlayer.pause()
-            }
+            if (event == Lifecycle.Event.ON_STOP) exoPlayer.pause()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
@@ -349,18 +343,18 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(exoPlayer, activity) {
-        viewModel.sleepTimerExpired.collect {
-            exoPlayer.pause()
-            // Laisse l'écran s'éteindre après la mise en veille ; réactivé à la reprise ci-dessous.
-            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
+    LaunchedEffect(exoPlayer) {
+        viewModel.sleepTimerExpired.collect { exoPlayer.pause() }
     }
 
-    LaunchedEffect(activity, uiState.isPlaying) {
-        if (uiState.isPlaying) {
-            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
+    var aspectRatio by remember { mutableStateOf(Rational(16, 9)) }
+    val isInPictureInPicture = rememberPictureInPictureMode(activity, exoPlayer, uiState.isPlaying, aspectRatio)
+    PlayerMediaSession(exoPlayer)
+
+    val pickSubtitleFile: () -> Unit = {
+        // En pause d'abord : ouvrir le sélecteur ne doit pas passer la vidéo en fenêtre flottante.
+        exoPlayer.pause()
+        subtitleFilePicker.launch(SubtitleImporter.PICKER_MIME_TYPES)
     }
 
     var isPlayerReady by remember { mutableStateOf(false) }
@@ -392,23 +386,12 @@ fun PlayerScreen(
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
-                    val width = videoSize.width
-                    val height = videoSize.height
-                    if (width > 0 && height > 0) {
-                        val floatRatio = width.toFloat() / height.toFloat()
-                        if (floatRatio in 0.42f..2.38f) {
-                            val rational = Rational(width.coerceIn(1, 2390), height.coerceIn(1, 2390))
-                            val pipBuilder = PictureInPictureParams.Builder().setAspectRatio(rational)
-                            runCatching { activity.setPictureInPictureParams(pipBuilder.build()) }
-                        }
-                    }
-                }
+                pictureInPictureRatio(videoSize.width, videoSize.height)?.let { aspectRatio = it }
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 viewModel.setBuffering(false)
-                viewModel.setErrorMessage(error.localizedMessage ?: "Erreur de lecture de la vidéo")
+                viewModel.setErrorMessage(playbackErrorMessage(error.errorCode), error.errorCodeName)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -428,6 +411,7 @@ fun PlayerScreen(
 
             override fun onTracksChanged(tracks: Tracks) {
                 currentTracksState = tracks
+                unsupportedTrackNotice(tracks)?.let(viewModel::setNotice)
                 val audioList = mutableListOf<AudioTrackUiState>()
                 val subList = mutableListOf<SubtitleTrackUiState>()
 
@@ -454,6 +438,7 @@ fun PlayerScreen(
                                 if (extras.isNotBlank()) {
                                     append(" ($extras)")
                                 }
+                                if (!group.isTrackSupported(i)) append(" – non pris en charge")
                             }
                             audioList.add(
                                 AudioTrackUiState(
@@ -461,6 +446,7 @@ fun PlayerScreen(
                                     label = richLabel,
                                     language = format.language,
                                     isSelected = isSelected,
+                                    isSupported = group.isTrackSupported(i),
                                 )
                             )
                         } else if (trackType == C.TRACK_TYPE_TEXT) {
@@ -471,6 +457,7 @@ fun PlayerScreen(
                                     label = label,
                                     language = format.language,
                                     isSelected = isSelected,
+                                    isForced = format.selectionFlags and C.SELECTION_FLAG_FORCED != 0,
                                 )
                             )
                         }
@@ -532,31 +519,38 @@ fun PlayerScreen(
 
     LaunchedEffect(uiState.currentVideo) {
         val video = uiState.currentVideo ?: return@LaunchedEffect
-        val uri = extractUri(video) ?: return@LaunchedEffect
 
         attachedSubtitleUris = externalUris
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
         isPlayerReady = false
+        // Fichier absent : le message est déjà affiché par le ViewModel.
+        val uri = videoUri(video) ?: return@LaunchedEffect
         // Sous-titres locaux fournis dès le départ : une seule préparation du média.
         val mediaItem = MediaItem.Builder()
             .setUri(uri)
             .setSubtitleConfigurations(externalTracks.map(::subtitleConfiguration))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(uiState.mediaTitle)
+                    .setArtworkUri(uiState.artworkUrl?.let(Uri::parse))
+                    .build(),
+            )
             .build()
-        val startPos = uiState.initialPositionMs
-        if (startPos > 0L) {
-            exoPlayer.setMediaItem(mediaItem, startPos)
-        } else {
-            exoPlayer.setMediaItem(mediaItem)
+        try {
+            exoPlayer.setMediaItem(mediaItem, uiState.initialPositionMs)
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = true
+        } catch (e: IllegalStateException) {
+            // Lien d'un type sans module de lecture (DASH…) : ExoPlayer lève l'erreur au lieu de la signaler.
+            viewModel.setErrorMessage("Ce type de lien n'est pas pris en charge.", e.message)
         }
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = true
     }
 
     LaunchedEffect(externalUris) {
         if (externalUris.isEmpty() || externalUris == attachedSubtitleUris) return@LaunchedEffect
         val currentVideo = uiState.currentVideo ?: return@LaunchedEffect
-        val uri = extractUri(currentVideo) ?: return@LaunchedEffect
+        val uri = videoUri(currentVideo) ?: return@LaunchedEffect
 
         val currentPos = exoPlayer.currentPosition.coerceAtLeast(0L)
         val currentMediaItem = exoPlayer.currentMediaItem
@@ -573,11 +567,11 @@ fun PlayerScreen(
     LaunchedEffect(exoPlayer, isPlayerReady, uiState.isPlaying) {
         if (isPlayerReady && uiState.isPlaying) {
             while (isActive) {
-                viewModel.onPositionChanged(
+                viewModel.onPlaybackTick(
                     positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
                     durationMs = exoPlayer.duration.coerceAtLeast(0L),
                 )
-                delay(250L)
+                delay(PlayerViewModel.PLAYBACK_TICK_MS)
             }
         }
     }
@@ -592,6 +586,14 @@ fun PlayerScreen(
         onBack()
     }
 
+    val openInExternalPlayer: () -> Unit = {
+        uiState.currentVideo?.let { video ->
+            exoPlayer.pause()
+            val request = ExternalPlayback.Request(video, viewModel.positionMs.value)
+            openExternally(context, request, packageName = "", launch = context::startActivity)
+        }
+    }
+
     var pendingSeekTargetMs by remember { mutableStateOf<Long?>(null) }
     var lastRealSeekAtMs by remember { mutableStateOf(0L) }
 
@@ -599,6 +601,13 @@ fun PlayerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Black)
+            .semantics {
+                contentDescription = "Vidéo"
+                onClick(label = "Afficher ou masquer les commandes") {
+                    viewModel.toggleControlsVisibility()
+                    true
+                }
+            }
             .pointerInput(Unit) {
                 detectPlayerGestures(
                     PlayerGestureCallbacks(
@@ -608,13 +617,13 @@ fun PlayerScreen(
                         onDoubleTapLeft = {
                             if (!uiState.isLocked) {
                                 viewModel.triggerDoubleTapSeek(RippleSide.LEFT, 10)
-                                exoPlayer.seekTo((exoPlayer.currentPosition - 10000L).coerceAtLeast(0L))
+                                exoPlayer.skipBy(-SKIP_MS)
                             }
                         },
                         onDoubleTapRight = {
                             if (!uiState.isLocked) {
                                 viewModel.triggerDoubleTapSeek(RippleSide.RIGHT, 10)
-                                exoPlayer.seekTo((exoPlayer.currentPosition + 10000L).coerceAtMost(exoPlayer.duration))
+                                exoPlayer.skipBy(SKIP_MS)
                             }
                         },
                         onLongPressStart = {
@@ -653,7 +662,7 @@ fun PlayerScreen(
                                 val seekOffset = (ratio * 60000L).toLong()
                                 val targetPos = (dragStartSeekPos + seekOffset).coerceIn(0L, dur)
                                 pendingSeekTargetMs = targetPos
-                                viewModel.onPositionChanged(targetPos, dur)
+                                viewModel.previewPosition(targetPos)
                                 val now = SystemClock.elapsedRealtime()
                                 if (now - lastRealSeekAtMs >= DRAG_SEEK_THROTTLE_MS) {
                                     lastRealSeekAtMs = now
@@ -691,12 +700,16 @@ fun PlayerScreen(
                             Typeface.DEFAULT_BOLD,
                         )
                         setStyle(captionStyle)
-                        setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 0.95f)
                         setBottomPaddingFraction(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
                     }
                 }
             },
             update = { playerView ->
+                // L'écran peut s'éteindre en pause, en fin de vidéo ou après une erreur.
+                playerView.keepScreenOn = uiState.isPlaying || uiState.isBuffering
+                playerView.subtitleView?.setFractionalTextSize(
+                    SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 0.95f * uiState.subtitleScale,
+                )
                 playerView.resizeMode = when (uiState.aspectRatioMode) {
                     AspectRatioMode.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                     AspectRatioMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
@@ -708,7 +721,7 @@ fun PlayerScreen(
             modifier = Modifier.fillMaxSize(),
         )
 
-        if (uiState.isBuffering && uiState.errorMessage == null) {
+        if ((uiState.isBuffering || uiState.isImportingSubtitle) && uiState.errorMessage == null) {
             CircularProgressIndicator(
                 color = Red600,
                 modifier = Modifier
@@ -716,6 +729,9 @@ fun PlayerScreen(
                     .align(Alignment.Center),
             )
         }
+
+        // Fenêtre flottante : la vidéo seule.
+        if (isInPictureInPicture) return@Box
 
         uiState.errorMessage?.let { errorMsg ->
             Card(
@@ -748,6 +764,14 @@ fun PlayerScreen(
                         color = Color.LightGray,
                         fontSize = 14.sp,
                     )
+                    uiState.errorDetail?.let { detail ->
+                        Text(
+                            text = detail,
+                            color = Color.LightGray,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                     Spacer(modifier = Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
@@ -760,13 +784,13 @@ fun PlayerScreen(
                         ) {
                             Text("Réessayer", color = White)
                         }
-                        Button(
-                            onClick = {
-                                uiState.currentVideo?.let { launchExternalPlayer(context, it, "") }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Zinc800),
-                        ) {
-                            Text("Lecteur externe", color = White)
+                        if (uiState.errorMessage != PlayerViewModel.MISSING_FILE_MESSAGE) {
+                            Button(
+                                onClick = openInExternalPlayer,
+                                colors = ButtonDefaults.buttonColors(containerColor = Zinc800),
+                            ) {
+                                Text("Lecteur externe", color = White)
+                            }
                         }
                     }
                 }
@@ -799,10 +823,21 @@ fun PlayerScreen(
             )
         }
 
+        uiState.notice?.let { notice ->
+            PlayerNoticeCard(
+                notice = notice,
+                onOpenExternalPlayer = openInExternalPlayer,
+                onDismiss = { viewModel.setNotice(null) },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 72.dp, start = 24.dp, end = 24.dp),
+            )
+        }
+
         PlayerControlsOverlay(
             isVisible = uiState.isControlsVisible,
             isLocked = uiState.isLocked,
-            title = uiState.currentVideo?.cleanTitle ?: uiState.currentVideo?.name ?: videoName,
+            title = uiState.mediaTitle ?: videoName,
             aspectRatioMode = uiState.aspectRatioMode,
             playbackSpeed = uiState.playbackSpeed,
             isPlaying = uiState.isPlaying,
@@ -825,32 +860,24 @@ fun PlayerScreen(
             onCycleAspect = viewModel::cycleAspectRatio,
             onCycleSpeed = viewModel::cyclePlaybackSpeed,
             onTogglePlay = {
-                if (exoPlayer.isPlaying) {
-                    exoPlayer.pause()
-                } else {
-                    // play() est sans effet sur une vidéo terminée : on la relance du début.
-                    if (exoPlayer.playbackState == Player.STATE_ENDED) {
-                        exoPlayer.seekTo(0L)
-                    }
-                    exoPlayer.play()
-                }
+                exoPlayer.togglePlayback()
             },
             onRewind = {
-                viewModel.seekBy(-10000L)
-                exoPlayer.seekTo((exoPlayer.currentPosition - 10000L).coerceAtLeast(0L))
+                viewModel.seekBy(-SKIP_MS)
+                exoPlayer.skipBy(-SKIP_MS)
             },
             onForward = {
-                viewModel.seekBy(10000L)
-                exoPlayer.seekTo((exoPlayer.currentPosition + 10000L).coerceAtMost(exoPlayer.duration))
+                viewModel.seekBy(SKIP_MS)
+                exoPlayer.skipBy(SKIP_MS)
             },
             onNextVideo = viewModel::playNextVideo,
             onSeek = { newPos ->
-                viewModel.onPositionChanged(newPos, uiState.durationMs)
+                viewModel.previewPosition(newPos)
                 exoPlayer.seekTo(newPos)
             },
             onToggleLock = viewModel::toggleLock,
             onEnterPip = {
-                enterPipMode(activity)
+                enterPictureInPicture(activity)
             },
         )
 
@@ -880,7 +907,7 @@ fun PlayerScreen(
         }
     }
 
-    if (showTracksSheet) {
+    if (showTracksSheet && !isInPictureInPicture) {
         TracksSelectionSheet(
             audioTracks = uiState.audioTracks,
             subtitleTracks = uiState.subtitleTracks,
@@ -891,9 +918,9 @@ fun PlayerScreen(
             onAdjustSubtitleOffset = viewModel::adjustSubtitleOffset,
             onResetSubtitleOffset = viewModel::resetSubtitleOffset,
             onToggleAudioBoost = { viewModel.setAudioBoost(it) },
-            onPickSubtitleFile = {
-                subtitleFilePicker.launch("*/*")
-            },
+            subtitleScale = uiState.subtitleScale,
+            onSelectSubtitleScale = viewModel::setSubtitleScale,
+            onPickSubtitleFile = pickSubtitleFile,
             onOpenOnlineSubtitles = {
                 showTracksSheet = false
                 viewModel.setOnlineSubtitlesSheetVisible(true)
@@ -902,7 +929,7 @@ fun PlayerScreen(
         )
     }
 
-    if (uiState.isEpisodesSheetVisible) {
+    if (uiState.isEpisodesSheetVisible && !isInPictureInPicture) {
         EpisodesSelectionSheet(
             episodes = uiState.availableEpisodes,
             currentVideoName = uiState.currentVideo?.name,
@@ -911,7 +938,7 @@ fun PlayerScreen(
         )
     }
 
-    if (uiState.isSleepTimerDialogVisible) {
+    if (uiState.isSleepTimerDialogVisible && !isInPictureInPicture) {
         SleepTimerDialog(
             remainingSeconds = uiState.sleepTimerRemainingSeconds,
             onSetTimer = viewModel::startSleepTimer,
@@ -920,24 +947,19 @@ fun PlayerScreen(
         )
     }
 
-    if (uiState.isOnlineSubtitlesSheetVisible) {
+    if (uiState.isOnlineSubtitlesSheetVisible && !isInPictureInPicture) {
         SubtitlePickerSheet(
             uiState = subPickerUiState,
-            initialQuery = uiState.currentVideo?.cleanTitle ?: uiState.currentVideo?.name ?: videoName,
+            // Une adresse ne part pas vers OpenSubtitles : elle peut contenir un jeton d'accès.
+            initialQuery = uiState.currentVideo?.cleanTitle ?: videoName.takeUnless(PlaybackResolver::isStreamUrl).orEmpty(),
             onQueryChange = subtitlePickerViewModel::onQueryChange,
             onSearch = subtitlePickerViewModel::searchOpenSubtitles,
             onDownload = { subId, onDownloaded ->
                 subtitlePickerViewModel.downloadSubtitle(subId, onDownloaded)
             },
-            onPickLocal = { subtitleFilePicker.launch("*/*") },
-            onSubtitleSelected = { path ->
-                val fileName = path.substringAfterLast('/')
-                val targetUri = if (path.startsWith("content://") || path.startsWith("file://")) {
-                    path
-                } else {
-                    Uri.fromFile(File(path)).toString()
-                }
-                viewModel.addExternalSubtitle(fileName, targetUri)
+            onPickLocal = pickSubtitleFile,
+            onSubtitleSelected = { subtitle, file ->
+                viewModel.addExternalSubtitle(subtitle.filename, Uri.fromFile(file).toString(), subtitle.language)
             },
             onDismiss = { viewModel.setOnlineSubtitlesSheetVisible(false) },
         )
@@ -989,56 +1011,37 @@ private fun ResumeBanner(
     }
 }
 
-private fun launchExternalPlayer(context: Context, video: VideoItem, packageName: String) {
-    val uri = extractUri(video) ?: return
-
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, "video/*")
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        if (packageName.isNotBlank()) {
-            setPackage(packageName)
+@Composable
+private fun PlayerNoticeCard(
+    notice: PlayerNotice,
+    onOpenExternalPlayer: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Zinc900.copy(alpha = 0.95f)),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = notice.text,
+                color = White,
+                fontSize = 14.sp,
+                modifier = Modifier.weight(1f, fill = false).padding(vertical = 12.dp),
+            )
+            if (notice.offersExternalPlayer) {
+                TextButton(onClick = onOpenExternalPlayer) {
+                    Text("Lecteur externe", color = Red500, fontWeight = FontWeight.Bold)
+                }
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Filled.Close, contentDescription = "Fermer", tint = White)
+            }
         }
-    }
-
-    try {
-        context.startActivity(intent)
-    } catch (_: Exception) {
-        val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "video/*")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        try {
-            context.startActivity(fallbackIntent)
-        } catch (_: Exception) {
-        }
-    }
-}
-
-@Suppress("ReturnCount")
-private fun extractUri(video: VideoItem?): Uri? {
-    if (video == null) return null
-    if (video.url.isNotBlank()) {
-        val parsed = Uri.parse(video.url)
-        return if (parsed.scheme != null) parsed else Uri.fromFile(File(video.url))
-    }
-    if (video.path.isNotBlank()) {
-        val parsed = Uri.parse(video.path)
-        return if (parsed.scheme != null) parsed else Uri.fromFile(File(video.path))
-    }
-    if (!video.nativeUri.isNullOrBlank()) {
-        val parsed = Uri.parse(video.nativeUri)
-        return if (parsed.scheme != null) parsed else Uri.fromFile(File(video.nativeUri))
-    }
-    return null
-}
-
-private fun enterPipMode(activity: Activity?) {
-    if (activity == null) return
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val params = PictureInPictureParams.Builder()
-            .setAspectRatio(Rational(16, 9))
-            .build()
-        activity.enterPictureInPictureMode(params)
     }
 }
 
@@ -1123,23 +1126,7 @@ private fun subtitleConfiguration(track: SubtitleTrackUiState): MediaItem.Subtit
         .setId(track.id)
         .setLabel(track.label)
         .setMimeType(mimeType)
-        .setLanguage(track.language ?: "fr")
+        .setLanguage(track.language)
         .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
         .build()
-}
-
-private fun resolveDisplayName(context: Context, uri: Uri): String {
-    if (uri.scheme == "content") {
-        runCatching {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) {
-                        cursor.getString(idx)?.let { return it }
-                    }
-                }
-            }
-        }
-    }
-    return uri.lastPathSegment?.substringAfterLast('/') ?: "Sous-titre"
 }

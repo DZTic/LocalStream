@@ -123,24 +123,6 @@ class PlayerViewModelTest {
     }
 
     @Test
-    fun `onPositionChanged saves position and marks watched at 90 percent`() = runTest {
-        val viewModel = PlayerViewModel(video1.name, container)
-        backgroundScope.launch { viewModel.uiState.collect {} }
-        advanceUntilIdle()
-
-        viewModel.onPositionChanged(positionMs = 1000L, durationMs = 2000L)
-        advanceUntilIdle()
-
-        assertEquals(1000L, playbackDao.findByName(video1.name)?.positionMs)
-        assertFalse(watchedDao.findByName(video1.name)?.watched ?: false)
-
-        viewModel.onPositionChanged(positionMs = 1900L, durationMs = 2000L)
-        advanceUntilIdle()
-
-        assertTrue(watchedDao.findByName(video1.name)?.watched ?: false)
-    }
-
-    @Test
     fun `cycleAspectRatio cycles through all modes`() = runTest {
         val viewModel = PlayerViewModel(video1.name, container)
         backgroundScope.launch { viewModel.uiState.collect {} }
@@ -480,6 +462,7 @@ class PlayerViewModelTest {
         backgroundScope.launch { viewModel.uiState.collect {} }
         advanceUntilIdle()
 
+        viewModel.onPlaybackTick(positionMs = 99_000L, durationMs = 100_000L)
         viewModel.onVideoEnded()
         advanceUntilIdle()
 

@@ -5,6 +5,7 @@ import com.localstream.app.data.db.entity.TmdbMetadataEntity
 import com.localstream.app.data.remote.tmdb.TmdbApi
 import com.localstream.app.data.remote.tmdb.dto.TmdbMovieDetailsDto
 import com.localstream.app.data.remote.tmdb.dto.TmdbSearchResultDto
+import com.localstream.app.domain.PlaybackResolver
 import com.localstream.app.domain.TitleCleaner
 import com.localstream.app.domain.model.TmdbEpisode
 import com.localstream.app.domain.model.TmdbMetadata
@@ -239,6 +240,10 @@ open class TmdbRepository(
         video: VideoItem,
         forceRefresh: Boolean = false,
     ): Result<TmdbMetadata> {
+        // Une adresse peut contenir un jeton d'accès : elle ne doit pas partir vers TMDB.
+        if (PlaybackResolver.isStreamUrl(video.name)) {
+            return Result.failure(NoSuchElementException("TMDB: pas de recherche pour une adresse"))
+        }
         val lookupName = if (video.isSeriesGroup && !video.seriesName.isNullOrEmpty()) {
             video.seriesName
         } else {

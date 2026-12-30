@@ -2,6 +2,7 @@ package com.localstream.app.di
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import com.localstream.app.data.db.AppDatabase
 import com.localstream.app.data.local.EncryptedPreferencesManager
 import com.localstream.app.data.local.SubtitleCache
@@ -12,6 +13,7 @@ import com.localstream.app.data.remote.opensubtitles.OpenSubtitlesInterceptor
 import com.localstream.app.data.remote.tmdb.TmdbApi
 import com.localstream.app.data.remote.tmdb.TmdbAuthInterceptor
 import com.localstream.app.data.repository.OpenSubtitlesRepository
+import com.localstream.app.data.repository.PlaybackPreferencesRepository
 import com.localstream.app.data.repository.PlaylistRepository
 import com.localstream.app.data.repository.SettingsRepository
 import com.localstream.app.data.repository.TmdbRepository
@@ -146,11 +148,25 @@ open class AppContainer(
         overridePlaylistRepository ?: PlaylistRepository(database?.playlistDao() ?: NoOpPlaylistDao())
     }
 
-    private val subtitleCache by lazy { SubtitleCache(appContext?.cacheDir ?: File("/tmp")) }
+    val playbackPreferences: PlaybackPreferencesRepository by lazy {
+        PlaybackPreferencesRepository(appContext?.let { UserPreferencesDataStore(it) })
+    }
+
+    /** Hors de `cacheDir`, que le système peut vider : ces fichiers restent liés à leur vidéo. */
+    private val subtitleCache by lazy { SubtitleCache(appContext?.noBackupFilesDir ?: File("/tmp")) }
 
     val subtitleImporter: SubtitleImporter by lazy {
-        overrideSubtitleImporter ?: SubtitleImporter(subtitleCache) { uri -> appContext?.contentResolver?.openInputStream(Uri.parse(uri)) }
+        overrideSubtitleImporter ?: SubtitleImporter(subtitleCache, ::queryDisplayName) { uri ->
+            appContext?.contentResolver?.openInputStream(Uri.parse(uri))
+        }
     }
+
+    private fun queryDisplayName(uri: String): String? = runCatching {
+        val columns = arrayOf(OpenableColumns.DISPLAY_NAME)
+        appContext?.contentResolver?.query(Uri.parse(uri), columns, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()
 
     /** Lectures bloquantes des ViewModels ; immédiates dans les tests, sans contexte Android. */
     val ioDispatcher: CoroutineDispatcher = if (context == null) Dispatchers.Unconfined else Dispatchers.IO

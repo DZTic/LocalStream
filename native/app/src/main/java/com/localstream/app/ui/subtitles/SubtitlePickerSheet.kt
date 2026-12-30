@@ -56,8 +56,10 @@ fun SubtitlePickerSheet(
     onSearch: (String) -> Unit,
     onDownload: (String, (File) -> Unit) -> Unit,
     onPickLocal: () -> Unit,
-    onSubtitleSelected: (String) -> Unit,
+    onSubtitleSelected: (SubtitleInfo, File) -> Unit,
     onDismiss: () -> Unit,
+    /** Épisode concerné, pour une série. */
+    targetLabel: String? = null,
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
 
@@ -76,6 +78,9 @@ fun SubtitlePickerSheet(
                 fontWeight = FontWeight.Bold,
                 color = White,
             )
+            targetLabel?.let {
+                Text(text = "Pour $it", color = White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium)
+            }
             Spacer(modifier = Modifier.height(12.dp))
 
             TabRow(
@@ -97,7 +102,7 @@ fun SubtitlePickerSheet(
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Local / SAF", color = if (selectedTab == 1) Red600 else White) },
+                    text = { Text("Sur l'appareil", color = if (selectedTab == 1) Red600 else White) },
                 )
             }
 
@@ -151,7 +156,7 @@ fun SubtitlePickerSheet(
                         items(uiState.searchResults, key = { it.id }) { item ->
                             SubtitleItemRow(item = item, onDownload = {
                                 onDownload(item.id) { file ->
-                                    onSubtitleSelected(file.absolutePath)
+                                    onSubtitleSelected(item, file)
                                     onDismiss()
                                 }
                             })

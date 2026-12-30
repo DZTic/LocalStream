@@ -45,6 +45,10 @@ class WatchStateRepository(
     suspend fun getWatchedMap(): Map<String, Boolean> =
         watchedItemDao.getAllWatchedItems().associate { it.name to it.watched }
 
+    /** Date de visionnage de chaque vidéo vue. */
+    suspend fun getWatchedDates(): Map<String, Long> =
+        watchedItemDao.getAllWatchedItems().filter { it.watched }.associate { it.name to it.watchedAt }
+
     suspend fun getWatched(name: String): Boolean =
         watchedItemDao.findByName(name)?.watched ?: false
 
@@ -188,6 +192,17 @@ class WatchStateRepository(
         }
     }
 
+    /** État de visionnage de [names], à passer à [restore] pour annuler une suppression. */
+    suspend fun snapshot(names: Set<String>) = WatchStateSnapshot(
+        watched = watchedItemDao.getAllWatchedItems().filter { it.name in names },
+        playback = playbackStateDao.getAll().filter { it.name in names },
+    )
+
+    suspend fun restore(snapshot: WatchStateSnapshot) {
+        watchedItemDao.upsertAll(snapshot.watched)
+        playbackStateDao.upsertAll(snapshot.playback)
+    }
+
     suspend fun clearHistory() {
         watchedItemDao.deleteAll()
         playbackStateDao.deleteAll()
@@ -211,3 +226,8 @@ class WatchStateRepository(
         }
     }
 }
+
+data class WatchStateSnapshot(
+    val watched: List<WatchedItemEntity>,
+    val playback: List<PlaybackStateEntity>,
+)
