@@ -250,6 +250,16 @@ class LibraryViewModelTest {
     }
 
     @Test
+    fun `la recherche ignore les filtres actifs de la bibliothèque`() = runTest(testDispatcher) {
+        viewModel.refreshLibrary()
+        viewModel.setFilterResolution(ResolutionFilter.FOUR_K)
+        viewModel.onSearchChange("blockbuster")
+        advanceUntilIdle()
+
+        assertEquals(listOf("Blockbuster.2024.1080p.mkv"), viewModel.uiState.value.searchResults.map { it.name })
+    }
+
+    @Test
     fun `resetFilters reinitialise les filtres et le tri par defaut`() = runTest(testDispatcher) {
         viewModel.refreshLibrary()
         advanceUntilIdle()

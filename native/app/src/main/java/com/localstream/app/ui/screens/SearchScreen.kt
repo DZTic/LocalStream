@@ -49,8 +49,8 @@ import com.localstream.app.ui.theme.Zinc900
 
 /**
  * Écran de recherche (Phase 7, réf. `SearchScreen.tsx`) : champ dans la barre
- * supérieure (focus automatique), filtrage insensible à la casse appliqué par
- * le ViewModel sur les groupes filtrés/triés, grille adaptative, état vide.
+ * supérieure (focus automatique), recherche appliquée par le ViewModel sur toute
+ * la bibliothèque (sans les filtres actifs), grille adaptative, état vide.
  */
 @Composable
 fun SearchScreen(

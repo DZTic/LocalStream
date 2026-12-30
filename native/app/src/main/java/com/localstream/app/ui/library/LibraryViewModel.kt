@@ -345,7 +345,7 @@ class LibraryViewModel(
         }
     }
 
-    /** Résultats de recherche débouncés (250 ms comme le web) sur la liste filtrée/triée. */
+    /** Résultats de recherche débouncés (250 ms comme le web), sur toute la bibliothèque. */
     @OptIn(FlowPreview::class)
     private fun observeSearchQuery() {
         viewModelScope.launch(computationDispatcher) {
@@ -353,7 +353,7 @@ class LibraryViewModel(
                 .flowOn(computationDispatcher)
                 .collectLatest { query ->
                     _uiState.update {
-                        it.copy(searchResults = VideoUiSelectors.filterByQuery(it.filteredSorted, query))
+                        it.copy(searchResults = VideoUiSelectors.filterByQuery(it.videos, query, it.metadata))
                     }
                 }
         }
@@ -436,7 +436,7 @@ class LibraryViewModel(
         )
         return copy(
             filteredSorted = filtered,
-            searchResults = VideoUiSelectors.filterByQuery(filtered, _searchQuery.value),
+            searchResults = VideoUiSelectors.filterByQuery(videos, _searchQuery.value, metadata),
         )
     }
 
@@ -470,11 +470,7 @@ class LibraryViewModel(
         return copy(
             displayData = newDisplayData,
             filteredSorted = newFilteredSorted,
-            searchResults = if (needsFilterSort) {
-                VideoUiSelectors.filterByQuery(newFilteredSorted, _searchQuery.value)
-            } else {
-                searchResults
-            },
+            searchResults = VideoUiSelectors.filterByQuery(videos, _searchQuery.value, newDisplayData.metadata),
         )
     }
 
