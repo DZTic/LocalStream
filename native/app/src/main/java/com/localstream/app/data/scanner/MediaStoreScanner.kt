@@ -23,24 +23,6 @@ class MediaStoreScanner(
     private val customDirectories: List<File> = emptyList()
 ) : MediaScanner {
 
-    private var cachedSubtitleIndex: Map<String, SubtitleEntry>? = null
-
-    override fun clearSubtitleCache() {
-        cachedSubtitleIndex = null
-    }
-
-    /**
-     * Retourne l\'index des sous-titres en cache ou le construit au premier appel.
-     */
-    fun getOrBuildSubtitleIndex(targetDirectories: Set<String> = emptySet()): Map<String, SubtitleEntry> {
-        val existing = cachedSubtitleIndex
-        if (existing != null) return existing
-        val subtitles = scanSubtitleFiles(targetDirectories)
-        val index = VideoNameParser.buildSubtitleIndex(subtitles)
-        cachedSubtitleIndex = index
-        return index
-    }
-
     override fun scanVideoFiles(): List<VideoItem> {
         return scanVideoFilesPaged(pageSize = DEFAULT_PAGE_SIZE)
     }
@@ -83,6 +65,25 @@ class MediaStoreScanner(
         }
 
         return if (videos.isNotEmpty()) videos else scanVideoFilesFromFileSystem(pageSize, onBatchScanned)
+    }
+
+    override fun listVideoSizes(): Map<String, Long>? {
+        val cursor = context?.contentResolver?.query(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Video.Media.DATA, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.SIZE),
+            VIDEO_SELECTION,
+            null,
+            null,
+        ) ?: return null
+        return cursor.use { c ->
+            buildMap {
+                while (c.moveToNext()) {
+                    val path = c.getString(0).orEmpty()
+                    val name = c.getString(1) ?: File(path).name
+                    if (VideoNameParser.VIDEO_EXT_REGEX.containsMatchIn(name)) put(path, c.getLong(2))
+                }
+            }
+        }
     }
 
     private fun fetchVideoBatch(
@@ -195,66 +196,40 @@ class MediaStoreScanner(
         )
     }
 
-    override fun scanSubtitleFiles(): List<SubtitleEntry> = scanSubtitleFiles(emptySet())
+    override fun findSubtitles(video: VideoItem): List<SubtitleEntry> {
+        val folder = VideoNameParser.parentFolder(video.path)
+        if (folder.isEmpty()) return emptyList()
+        // MediaStore donne accès aux fichiers des autres apps ; le dossier, à ceux qu'il n'a pas indexés.
+        return (querySubtitles(video, folder) + listSubtitleFiles(folder))
+            .filter { it.folder == folder && VideoNameParser.subtitleSuffix(it.name, video.name) != null }
+            .distinctBy { it.name }
+            .sortedBy { it.name }
+    }
 
-    fun scanSubtitleFiles(targetDirectories: Set<String> = emptySet()): List<SubtitleEntry> {
-        val resolver = context?.contentResolver ?: return scanSubtitleFilesFromFileSystem()
-        val subtitles = mutableListOf<SubtitleEntry>()
-
-        val projection = arrayOf(
-            MediaStore.Files.FileColumns._ID,
-            MediaStore.Files.FileColumns.DATA,
-            MediaStore.Files.FileColumns.DISPLAY_NAME,
-        )
-
-        val extCondition = "(${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.srt' OR " +
-            "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.vtt' OR " +
-            "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.ass' OR " +
-            "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.ssa')"
-
-        // Depuis l'API 30, MediaStore indexe les .srt/.vtt en MEDIA_TYPE_SUBTITLE (5), plus en NONE (0).
-        // Un IN reste indexable (un NOT IN mesuré ~5x plus lent sur appareil).
-        val baseCondition = "(${MediaStore.Files.FileColumns.MEDIA_TYPE} IN " +
-            "(${MediaStore.Files.FileColumns.MEDIA_TYPE_NONE}, $MEDIA_TYPE_SUBTITLE) " +
-            "OR ${MediaStore.Files.FileColumns.MEDIA_TYPE} IS NULL) AND " +
-            "(${MediaStore.Files.FileColumns.SIZE} > 0) AND $extCondition"
-
-        val (selection, selectionArgs) = if (targetDirectories.isNotEmpty() && targetDirectories.size <= MAX_SQL_DIR_ARGS) {
-            val dirConditions = targetDirectories.joinToString(" OR ") { "${MediaStore.Files.FileColumns.DATA} LIKE ?" }
-            val args = targetDirectories.map { "$it%" }.toTypedArray()
-            "($baseCondition) AND ($dirConditions)" to args
-        } else {
-            baseCondition to null
-        }
-
-        val cursor = resolver.query(
+    private fun querySubtitles(video: VideoItem, folder: String): List<SubtitleEntry> {
+        val cursor = context?.contentResolver?.query(
             MediaStore.Files.getContentUri("external"),
-            projection,
-            selection,
-            selectionArgs,
+            arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DATA),
+            "${MediaStore.Files.FileColumns.DATA} LIKE ? AND ${MediaStore.Files.FileColumns.SIZE} > 0",
+            // Nom d'origine, pas en minuscules : LIKE ne rapproche pas « É » et « é ».
+            arrayOf("$folder/${video.name.substringBeforeLast('.')}%"),
             null,
-        )
-
-        cursor?.use { c ->
-            val idCol = c.getColumnIndex(MediaStore.Files.FileColumns._ID)
-            val dataCol = c.getColumnIndex(MediaStore.Files.FileColumns.DATA)
-            val nameCol = c.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
-
-            while (c.moveToNext()) {
-                val id = if (idCol >= 0) c.getLong(idCol) else 0L
-                val path = if (dataCol >= 0) c.getString(dataCol) ?: "" else ""
-                val name = if (nameCol >= 0) c.getString(nameCol) ?: File(path).name else File(path).name
-                val folder = VideoNameParser.parentFolder(path)
-
-                if (name.isNotEmpty()) {
-                    subtitles.add(SubtitleEntry(name = name, folder = folder, uri = "content://media/external/file/$id"))
+        ) ?: return emptyList()
+        return cursor.use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val path = c.getString(1).orEmpty()
+                    val uri = "content://media/external/file/${c.getLong(0)}"
+                    add(SubtitleEntry(name = File(path).name, folder = VideoNameParser.parentFolder(path), uri = uri))
                 }
             }
         }
-
-        // Pas de repli sur `user.home` côté Android : cette propriété ne désigne pas le stockage partagé.
-        return if (subtitles.isNotEmpty() || customDirectories.isEmpty()) subtitles else scanSubtitleFilesFromFileSystem()
     }
+
+    private fun listSubtitleFiles(folder: String): List<SubtitleEntry> =
+        File(folder).listFiles().orEmpty()
+            .filter { it.isFile }
+            .map { SubtitleEntry(name = it.name, folder = folder, uri = it.toURI().toString()) }
 
     override fun scanAndGroup(
         whitelistedVideos: Set<String>,
@@ -262,33 +237,12 @@ class MediaStoreScanner(
         releaseDates: Map<String, String>,
         rawVideos: List<VideoItem>?,
     ): List<VideoItem> {
-        // Les sous-titres sont associés à part (matchSubtitles) : la requête MediaStore.Files
-        // ne doit pas retarder la publication du catalogue.
         return VideoGrouper.groupVideos(
             videos = rawVideos ?: scanVideoFiles(),
             movieCollections = movieCollections,
             releaseDates = releaseDates,
             whitelistedVideos = whitelistedVideos
         )
-    }
-
-    override fun matchSubtitles(videos: List<VideoItem>): List<VideoItem> {
-        val targetDirs = videos.mapNotNull {
-            val folder = File(it.path).parent
-            if (!folder.isNullOrBlank()) folder else null
-        }.toSet()
-        val subIndex = getOrBuildSubtitleIndex(targetDirs)
-        if (subIndex.isEmpty()) return videos
-
-        return videos.map { video ->
-            val folder = VideoNameParser.parentFolder(video.path)
-            val matchedSub = VideoNameParser.matchSubtitle(subIndex, video.name, folder)
-            if (matchedSub != null) {
-                video.copy(subtitleNativePath = matchedSub.uri)
-            } else {
-                video
-            }
-        }
     }
 
     private fun scanVideoFilesFromFileSystem(
@@ -298,7 +252,7 @@ class MediaStoreScanner(
         val dirsToScan = customDirectories.ifEmpty { defaultDirsToScan() }
         return dirsToScan.asSequence().filter { it.isDirectory }.flatMap { dir ->
             dir.walkTopDown().maxDepth(MAX_SCAN_DEPTH)
-                .filter { it.isFile && it.extension.lowercase() in VIDEO_EXTENSIONS }
+                .filter { it.isFile && it.extension.lowercase() in VideoNameParser.VIDEO_EXTENSIONS }
                 .map { file ->
                     val seriesInfo = VideoNameParser.parseSeriesInfo(file.name, file.absolutePath)
                     val extractedYear = TitleCleaner.extractYear(file.name)
@@ -322,22 +276,6 @@ class MediaStoreScanner(
         }.chunked(pageSize).onEach { onBatchScanned?.invoke(it) }.flatten().toList()
     }
 
-    private fun scanSubtitleFilesFromFileSystem(): List<SubtitleEntry> {
-        val dirsToScan = customDirectories.ifEmpty { defaultDirsToScan() }
-        return dirsToScan.filter { it.isDirectory }.flatMap { dir ->
-            dir.walkTopDown().maxDepth(MAX_SCAN_DEPTH)
-                .filter { it.isFile && it.extension.lowercase() in SUBTITLE_EXTENSIONS }
-                .map { file ->
-                    val folder = VideoNameParser.parentFolder(file.absolutePath)
-                    SubtitleEntry(
-                        name = file.name,
-                        folder = folder,
-                        uri = "file://${file.absolutePath}"
-                    )
-                }.toList()
-        }
-    }
-
     private fun defaultDirsToScan(): List<File> {
         val userHome = System.getProperty("user.home") ?: return emptyList()
         return listOf("Movies", "Download", "Downloads", "Documents").map {
@@ -349,14 +287,8 @@ class MediaStoreScanner(
         const val DEFAULT_PAGE_SIZE = 100
         private const val MAX_SCAN_DEPTH = 5
         private const val MIN_VIDEO_DURATION_MS = 1000L
-        private const val MAX_SQL_DIR_ARGS = 50
-
-        /** `MediaStore.Files.FileColumns.MEDIA_TYPE_SUBTITLE`, défini à partir de l'API 30. */
-        private const val MEDIA_TYPE_SUBTITLE = 5
         private const val VIDEO_SELECTION =
             "${MediaStore.Video.Media.SIZE} > 0 AND (${MediaStore.Video.Media.DURATION} IS NULL OR ${MediaStore.Video.Media.DURATION} > $MIN_VIDEO_DURATION_MS)"
-        private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "avi", "mov")
-        private val SUBTITLE_EXTENSIONS = setOf("srt", "vtt", "ass", "ssa")
     }
 }
 

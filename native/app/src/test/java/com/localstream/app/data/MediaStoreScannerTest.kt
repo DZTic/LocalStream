@@ -62,20 +62,6 @@ class MediaStoreScannerTest {
     }
 
     @Test
-    fun scanSubtitleFiles_findsSrtAndVtt() {
-        File(tempDir, "Film.srt").createNewFile()
-        File(tempDir, "Film.vtt").createNewFile()
-        File(tempDir, "Film.mkv").createNewFile()
-
-        val scanner = MediaStoreScanner(context = null, customDirectories = listOf(tempDir))
-        val subs = scanner.scanSubtitleFiles()
-
-        assertEquals(2, subs.size)
-        assertTrue(subs.any { it.name == "Film.srt" })
-        assertTrue(subs.any { it.name == "Film.vtt" })
-    }
-
-    @Test
     fun scanAndGroup_groupsSeriesEpisodes() {
         File(tempDir, "Dark.S01E01.mkv").createNewFile()
         File(tempDir, "Dark.S01E02.mkv").createNewFile()
@@ -104,28 +90,6 @@ class MediaStoreScannerTest {
     }
 
     @Test
-    fun scanSubtitleFiles_findsAssAndSsa() {
-        File(tempDir, "Anime.ass").createNewFile()
-        File(tempDir, "Anime.ssa").createNewFile()
-
-        val scanner = MediaStoreScanner(context = null, customDirectories = listOf(tempDir))
-        val subs = scanner.scanSubtitleFiles()
-
-        assertEquals(2, subs.size)
-        assertTrue(subs.any { it.name == "Anime.ass" })
-        assertTrue(subs.any { it.name == "Anime.ssa" })
-    }
-
-    @Test
-    fun scanSubtitleFiles_withTargetDirectories_returnsSubtitles() {
-        File(tempDir, "Movie.srt").createNewFile()
-        val scanner = MediaStoreScanner(context = null, customDirectories = listOf(tempDir))
-        val subs = scanner.scanSubtitleFiles(setOf(tempDir.absolutePath))
-        assertEquals(1, subs.size)
-        assertEquals("Movie.srt", subs.first().name)
-    }
-
-    @Test
     fun scanAndGroup_withRawVideos_reusesPassedVideos() {
         val preScanned = listOf(
             VideoItem(url = "file://custom/Item1.mkv", name = "Item1.mkv"),
@@ -140,35 +104,21 @@ class MediaStoreScannerTest {
     }
 
     @Test
-    fun scanAndGroup_doesNotMatchSubtitles() {
-        File(tempDir, "Movie.mkv").createNewFile()
-        File(tempDir, "Movie.srt").createNewFile()
+    fun findSubtitles_returnsEveryLanguageOfTheVideoOnly() {
+        listOf(
+            "Film.srt", "Film.fr.srt", "film.EN.ass", "Film.fr.forced.vtt",
+            "Film.2.srt", "Filmographie.srt", "Autre.srt", "Film.txt", "Film.mkv",
+        ).forEach { File(tempDir, it).createNewFile() }
+        File(tempDir, "Autre dossier").mkdir()
+        File(tempDir, "Autre dossier/Film.de.srt").createNewFile()
 
         val scanner = MediaStoreScanner(context = null, customDirectories = listOf(tempDir))
+        val film = scanner.scanVideoFiles().single()
 
-        assertTrue(scanner.scanAndGroup().single().subtitleNativePath == null)
-    }
-
-    @Test
-    fun matchSubtitles_cachesSubtitleIndexAcrossCalls() {
-        File(tempDir, "Movie.mkv").createNewFile()
-        File(tempDir, "Movie.srt").createNewFile()
-
-        val scanner = MediaStoreScanner(context = null, customDirectories = listOf(tempDir))
-        val firstResult = scanner.matchSubtitles(scanner.scanVideoFiles())
-        val movieWithSub = firstResult.first { it.name == "Movie.mkv" }
-        assertTrue(movieWithSub.subtitleNativePath != null)
-
-        File(tempDir, "Movie2.mkv").createNewFile()
-        File(tempDir, "Movie2.srt").createNewFile()
-
-        val secondResult = scanner.matchSubtitles(scanner.scanVideoFiles())
-        val movie2 = secondResult.firstOrNull { it.name == "Movie2.mkv" }
-        assertTrue(movie2?.subtitleNativePath == null)
-
-        scanner.clearSubtitleCache()
-        val thirdResult = scanner.matchSubtitles(scanner.scanVideoFiles())
-        val movie2AfterInvalidate = thirdResult.firstOrNull { it.name == "Movie2.mkv" }
-        assertTrue(movie2AfterInvalidate?.subtitleNativePath != null)
+        assertEquals(
+            setOf("Film.srt", "Film.fr.srt", "film.EN.ass", "Film.fr.forced.vtt"),
+            scanner.findSubtitles(film).map { it.name }.toSet(),
+        )
+        assertTrue(scanner.findSubtitles(VideoItem(name = "https://exemple.fr/a.mp4")).isEmpty())
     }
 }

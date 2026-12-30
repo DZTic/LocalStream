@@ -216,10 +216,24 @@ object VideoUiSelectors {
             video.cleanTitle ?: video.seriesName ?: TitleCleaner.getCleanTitle(video.name)
         }
 
-    /** Filtrage de recherche insensible à la casse (équivalent App.tsx). */
-    fun filterByQuery(videos: List<VideoItem>, query: String): List<VideoItem> {
-        val q = query.trim()
-        if (q.isEmpty()) return emptyList()
-        return videos.filter { it.name.contains(q, ignoreCase = true) }
+    /**
+     * Recherche dans le titre affiché, le titre TMDB et le nom de fichier, y compris ceux des
+     * épisodes d'une série et des films d'une saga. Résultats triés par titre.
+     */
+    fun filterByQuery(
+        videos: List<VideoItem>,
+        query: String,
+        metadata: Map<String, TmdbMetadata> = emptyMap(),
+    ): List<VideoItem> {
+        val matcher = SearchMatcher(query)
+        if (matcher.isBlank) return emptyList()
+        return videos.filter { video ->
+            matches(video, matcher, metadata) || video.episodes.orEmpty().any { matches(it, matcher, metadata) }
+        }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, ::displayTitle))
     }
+
+    private fun matches(video: VideoItem, matcher: SearchMatcher, metadata: Map<String, TmdbMetadata>): Boolean =
+        matcher.matches(video.name) ||
+            matcher.matches(displayTitle(video)) ||
+            metadata[metadataKey(video)]?.title?.let(matcher::matches) == true
 }

@@ -12,7 +12,6 @@ import com.localstream.app.di.NoOpTmdbMetadataDao
 import com.localstream.app.di.NoOpWatchedItemDao
 import com.localstream.app.domain.VideoGrouper
 import com.localstream.app.domain.model.MovieCollection
-import com.localstream.app.domain.model.SubtitleEntry
 import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.ui.library.LibraryViewModel
 import kotlinx.coroutines.Dispatchers
@@ -124,7 +123,6 @@ class VideoVisibilityTest {
 
     private class FakeScanner(private val raw: List<VideoItem>) : MediaScanner {
         override fun scanVideoFiles(): List<VideoItem> = raw
-        override fun scanSubtitleFiles(): List<SubtitleEntry> = emptyList()
         override fun scanAndGroup(
             whitelistedVideos: Set<String>,
             movieCollections: Map<String, MovieCollection>,

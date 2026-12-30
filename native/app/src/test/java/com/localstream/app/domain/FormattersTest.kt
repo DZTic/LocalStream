@@ -72,6 +72,23 @@ class FormattersTest {
     }
 
     @Test
+    fun isPersonalVideo_keepsNumericTitlesAndTelegramFilms() {
+        val root = "/storage/emulated/0"
+        assertFalse(Formatters.isPersonalVideo("01.mkv", "$root/Series/Breaking Bad/Saison 1/01.mkv", 600L))
+        listOf("300.mkv", "1917.mp4", "2012.mkv").forEach {
+            assertFalse(it, Formatters.isPersonalVideo(it, "$root/Movies/$it", 7000L))
+            assertFalse(it, Formatters.isPersonalVideo(it, "$root/Movies/$it"))
+            assertTrue(it, Formatters.isPersonalVideo(it, "$root/Movies/$it", 60L))
+        }
+        assertTrue(Formatters.isPersonalVideo("1699999999999.mp4", "$root/Download/1699999999999.mp4", 3600L))
+
+        assertFalse(Formatters.isPersonalVideo("Film.mkv", "$root/Download/Telegram/Film.mkv", 7000L))
+        assertFalse(Formatters.isPersonalVideo("Dark.S01E01.mkv", "$root/Download/Telegram/Dark.S01E01.mkv", 600L))
+        assertTrue(Formatters.isPersonalVideo("clip.mp4", "$root/Telegram/Telegram Video/clip.mp4", 16 * 60L))
+        assertTrue(Formatters.isPersonalVideo("VID_20240315_143022.mp4", "$root/Telegram/VID_20240315_143022.mp4", 7000L))
+    }
+
+    @Test
     fun isPersonalVideo_detectsPhoneFilesMovedOutOfTheirFolder() {
         listOf(
             "VID-20240101-WA0001.mp4", "PXL_20240101_120000000.mp4", "video_2024-01-01_12-00-00.mp4",

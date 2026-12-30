@@ -1,7 +1,6 @@
 package com.localstream.app.domain
 
 import com.localstream.app.domain.model.SeriesInfo
-import com.localstream.app.domain.model.SubtitleEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -59,8 +58,6 @@ class VideoNameParserTest {
     @Test
     fun baseNameFunctions_stripExtensionsAndLanguageSuffixes() {
         assertEquals("film.test", VideoNameParser.videoBaseName("Film.Test.MKV"))
-        assertEquals("film.test", VideoNameParser.subtitleBaseName("Film.Test.fr.srt"))
-        assertEquals("film.test", VideoNameParser.subtitleBaseName("Film.Test.srt"))
     }
 
     @Test
@@ -71,22 +68,18 @@ class VideoNameParserTest {
     }
 
     @Test
-    fun matchSubtitle_indexesAndMatchesSubtitles() {
-        val subs = listOf(
-            SubtitleEntry(name = "Film.fr.srt", folder = "Movies", uri = "u1"),
-            SubtitleEntry(name = "Autre.vtt", folder = "Movies", uri = "u2"),
-            SubtitleEntry(name = "notes.txt", folder = "Movies", uri = "u3")
-        )
-        val index = VideoNameParser.buildSubtitleIndex(subs)
-        assertEquals("u1", VideoNameParser.matchSubtitle(index, "Film.mkv", "Movies")?.uri)
-        assertEquals("u2", VideoNameParser.matchSubtitle(index, "Autre.mp4", "Movies")?.uri)
-        assertNull(VideoNameParser.matchSubtitle(index, "notes.mp4", "Movies"))
-        assertNull(VideoNameParser.matchSubtitle(index, "Film.mkv", "Download"))
+    fun subtitleSuffix_readsLanguage() {
+        assertEquals("", VideoNameParser.subtitleSuffix("Film.srt", "Film.mkv"))
+        assertEquals("fr", VideoNameParser.subtitleSuffix("FILM.FR.srt", "Film.mkv"))
+        assertEquals("fr.forced", VideoNameParser.subtitleSuffix("Film.fr.forced.ass", "Film.mkv"))
+        assertNull(VideoNameParser.subtitleSuffix("Film.2.srt", "Film.mkv"))
+        assertNull(VideoNameParser.subtitleSuffix("Autre.srt", "Film.mkv"))
+        assertNull(VideoNameParser.subtitleSuffix("Film.txt", "Film.mkv"))
     }
 
     @Test
     fun regexes_matchSupportedExtensions() {
-        for (f in listOf("a.mp4", "b.MKV", "c.webm", "d.avi", "e.mov")) {
+        for (f in listOf("a.mp4", "b.MKV", "c.webm", "d.avi", "e.mov", "f.ts", "g.M4V", "h.mpg", "i.3gp")) {
             assertTrue(VideoNameParser.VIDEO_EXT_REGEX.containsMatchIn(f))
         }
         assertFalse(VideoNameParser.VIDEO_EXT_REGEX.containsMatchIn("a.txt"))

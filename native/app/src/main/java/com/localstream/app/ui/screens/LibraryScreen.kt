@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,9 +15,11 @@ import com.localstream.app.domain.model.ResolutionFilter
 import com.localstream.app.domain.model.SortBy
 import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.ui.components.LibraryFilterBar
+import com.localstream.app.ui.components.RefreshableBox
 import com.localstream.app.ui.components.TopBar
 import com.localstream.app.ui.components.VideoGrid
 import com.localstream.app.ui.library.LibraryUiState
+import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc500
 
@@ -33,6 +36,7 @@ fun LibraryScreen(
     onFilterGenre: (Int?) -> Unit,
     onFilterResolution: (ResolutionFilter) -> Unit,
     onOpenDetails: (VideoItem) -> Unit,
+    onRefresh: () -> Unit,
     onLogoClick: () -> Unit,
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
@@ -78,12 +82,23 @@ fun LibraryScreen(
                     .padding(32.dp)
                     .align(Alignment.CenterHorizontally),
             )
+            if (uiState.videos.isEmpty()) {
+                TextButton(
+                    onClick = onRefresh,
+                    enabled = !uiState.isScanning,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    Text(text = "Analyser à nouveau", color = Red600, fontWeight = FontWeight.Bold)
+                }
+            }
         } else {
-            VideoGrid(
-                videos = uiState.filteredSorted,
-                displayData = uiState.displayData,
-                onOpenDetails = onOpenDetails,
-            )
+            RefreshableBox(isRefreshing = uiState.isRefreshing, onRefresh = onRefresh) {
+                VideoGrid(
+                    videos = uiState.filteredSorted,
+                    displayData = uiState.displayData,
+                    onOpenDetails = onOpenDetails,
+                )
+            }
         }
     }
 }

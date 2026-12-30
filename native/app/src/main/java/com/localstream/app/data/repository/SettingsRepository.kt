@@ -4,7 +4,10 @@ import com.localstream.app.data.local.EncryptedPreferencesManager
 import com.localstream.app.data.local.UserPreferencesDataStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -45,10 +48,23 @@ open class SettingsRepository(
     // -------- Credentials chiffrés --------
 
     open suspend fun getTmdbApiKey(): String = accessCredentials { encryptedPrefs?.tmdbApiKey ?: inMemoryTmdbApiKey }
-    open suspend fun saveTmdbApiKey(key: String) = accessCredentials {
-        val prefs = encryptedPrefs
-        if (prefs != null) prefs.tmdbApiKey = key else inMemoryTmdbApiKey = key
+    open suspend fun saveTmdbApiKey(key: String) {
+        val hasChanged = accessCredentials {
+            val prefs = encryptedPrefs
+            val previous = prefs?.tmdbApiKey ?: inMemoryTmdbApiKey
+            if (prefs != null) prefs.tmdbApiKey = key else inMemoryTmdbApiKey = key
+            previous != key
+        }
+        if (hasChanged) _tmdbApiKeyChanges.emit(key)
     }
+
+    private val _tmdbApiKeyChanges = MutableSharedFlow<String>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /** Émet la clé TMDB à chaque modification (à chaque caractère saisi dans les paramètres). */
+    val tmdbApiKeyChanges: Flow<String> = _tmdbApiKeyChanges.asSharedFlow()
 
     open suspend fun getOpenSubtitlesApiKey(): String = accessCredentials { encryptedPrefs?.openSubtitlesApiKey ?: inMemoryOsApiKey }
     open suspend fun saveOpenSubtitlesApiKey(key: String) = accessCredentials {

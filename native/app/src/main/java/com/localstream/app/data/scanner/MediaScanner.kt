@@ -14,20 +14,19 @@ interface MediaScanner {
     fun scanVideoFiles(onBatchScanned: (List<VideoItem>) -> Unit): List<VideoItem> =
         scanVideoFiles().also { if (it.isNotEmpty()) onBatchScanned(it) }
 
-    fun scanSubtitleFiles(): List<SubtitleEntry>
+    /**
+     * Taille des fichiers vidéo par chemin, bien moins coûteux qu'un scan : sert à savoir s'il
+     * faut en relancer un. Null si l'information n'est pas disponible.
+     */
+    fun listVideoSizes(): Map<String, Long>? = null
+
+    /** Sous-titres placés à côté de [video] et portant son nom, toutes langues confondues. */
+    fun findSubtitles(video: VideoItem): List<SubtitleEntry> = emptyList()
+
     fun scanAndGroup(
         whitelistedVideos: Set<String> = emptySet(),
         movieCollections: Map<String, MovieCollection> = emptyMap(),
         releaseDates: Map<String, String> = emptyMap(),
         rawVideos: List<VideoItem>? = null,
     ): List<VideoItem>
-
-    /**
-     * Associe les sous-titres locaux aux vidéos. Séparé de [scanAndGroup] car coûteux
-     * (requête MediaStore.Files) : exécuté après la publication du catalogue.
-     */
-    fun matchSubtitles(videos: List<VideoItem>): List<VideoItem> = videos
-
-    /** Invalide le cache des sous-titres (appelé lors d'un refresh forcé). */
-    fun clearSubtitleCache() {}
 }

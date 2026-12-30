@@ -88,6 +88,8 @@ object VideoGrouper {
                 name = seriesName,
                 type = "series",
                 path = first.path,
+                // Date de l'épisode le plus récent : un nouvel épisode fait remonter la série.
+                lastModified = sorted.maxOf { it.lastModified },
                 isSeriesGroup = true,
                 isTvSeries = true,
                 episodes = sorted,
@@ -132,6 +134,7 @@ object VideoGrouper {
                 sagas.add(
                     first.copy(
                         name = colName,
+                        lastModified = sorted.maxOf { it.lastModified },
                         type = "series",
                         isSeriesGroup = true,
                         isTvSeries = false,

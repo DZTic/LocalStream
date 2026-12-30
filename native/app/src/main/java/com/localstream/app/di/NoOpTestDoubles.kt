@@ -22,7 +22,6 @@ import com.localstream.app.data.remote.tmdb.dto.TmdbSearchResponse
 import com.localstream.app.data.remote.tmdb.dto.TmdbSeasonDetailsDto
 import com.localstream.app.data.scanner.MediaScanner
 import com.localstream.app.domain.model.MovieCollection
-import com.localstream.app.domain.model.SubtitleEntry
 import com.localstream.app.domain.model.VideoItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +31,6 @@ import retrofit2.Response
 @Suppress("EmptyFunctionBlock")
 class NoOpScanner : MediaScanner {
     override fun scanVideoFiles(): List<VideoItem> = emptyList()
-    override fun scanSubtitleFiles(): List<SubtitleEntry> = emptyList()
     override fun scanAndGroup(
         whitelistedVideos: Set<String>,
         movieCollections: Map<String, MovieCollection>,

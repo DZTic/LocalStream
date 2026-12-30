@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,15 +23,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.localstream.app.domain.model.MetadataError
 import com.localstream.app.domain.model.VideoDisplayData
 import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.ui.components.HeroSection
+import com.localstream.app.ui.components.RefreshableBox
 import com.localstream.app.ui.components.TopBar
 import com.localstream.app.ui.components.VideoRow
 import com.localstream.app.ui.home.HomeUiState
@@ -55,6 +59,9 @@ fun HomeScreen(
     onResetProgress: (String) -> Unit,
     onDismissTmdbBanner: () -> Unit,
     onConfigureTmdb: () -> Unit,
+    onRefresh: () -> Unit,
+    onRetryMetadata: () -> Unit,
+    onDismissMetadataError: () -> Unit,
     onLogoClick: () -> Unit,
     onSearchClick: () -> Unit,
     onSettingsClick: () -> Unit,
@@ -94,97 +101,113 @@ fun HomeScreen(
     Box(modifier = modifier.fillMaxSize()) {
         when {
             uiState.isLoading -> LoadingContent(Modifier.align(Alignment.Center))
-            !uiState.hasContent -> EmptyLibraryContent(Modifier.align(Alignment.Center))
-            else -> LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(0.dp),
+            !uiState.hasContent -> EmptyLibraryContent(onRefresh, Modifier.align(Alignment.Center))
+            else -> RefreshableBox(
+                isRefreshing = uiState.isRefreshing,
+                onRefresh = onRefresh,
+                // Sous la barre supérieure, qui recouvre la liste.
+                indicatorModifier = Modifier.statusBarsPadding().padding(top = 56.dp),
             ) {
-                item(key = "hero", contentType = "hero") {
-                    HeroSection(
-                        candidates = uiState.heroCandidates,
-                        metadata = uiState.metadata,
-                        onPlay = onPlay,
-                        onOpenDetails = onOpenDetails,
-                        isScrolling = isScrolling,
-                    )
-                }
-                if (uiState.showTmdbBanner) {
-                    item(key = "tmdb_banner", contentType = "banner") {
-                        TmdbBanner(
-                            onConfigure = onConfigureTmdb,
-                            onDismiss = onDismissTmdbBanner,
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                ) {
+                    item(key = "hero", contentType = "hero") {
+                        HeroSection(
+                            candidates = uiState.heroCandidates,
+                            metadata = uiState.metadata,
+                            onPlay = onPlay,
+                            onOpenDetails = onOpenDetails,
+                            isScrolling = isScrolling,
                         )
                     }
-                }
-                if (uiState.continueWatching.isNotEmpty()) {
-                    item(key = "row_continue_watching", contentType = "row_continue_watching") {
+                    if (uiState.showTmdbBanner) {
+                        item(key = "tmdb_banner", contentType = "banner") {
+                            TmdbBanner(
+                                onConfigure = onConfigureTmdb,
+                                onDismiss = onDismissTmdbBanner,
+                            )
+                        }
+                    }
+                    uiState.metadataError?.let { error ->
+                        item(key = "metadata_error", contentType = "banner") {
+                            MetadataErrorBanner(
+                                error = error,
+                                onAction = if (error == MetadataError.INVALID_KEY) onConfigureTmdb else onRetryMetadata,
+                                onDismiss = onDismissMetadataError,
+                            )
+                        }
+                    }
+                    if (uiState.continueWatching.isNotEmpty()) {
+                        item(key = "row_continue_watching", contentType = "row_continue_watching") {
+                            HomeRow(
+                                title = "Continuer la lecture",
+                                items = uiState.continueWatching,
+                                displayData = uiState.displayData,
+                                showResetProgress = true,
+                                onOpenDetails = onOpenDetails,
+                                onResetProgress = onResetProgress,
+                                listState = continueWatchingListState,
+                            )
+                        }
+                    }
+                    item(key = "row_recent", contentType = "row_recent") {
                         HomeRow(
-                            title = "Continuer la lecture",
-                            items = uiState.continueWatching,
+                            title = "Nouveautés",
+                            items = uiState.recentAdditions,
                             displayData = uiState.displayData,
-                            showResetProgress = true,
+                            showResetProgress = false,
                             onOpenDetails = onOpenDetails,
                             onResetProgress = onResetProgress,
-                            listState = continueWatchingListState,
+                            listState = recentAdditionsListState,
                         )
                     }
-                }
-                item(key = "row_recent", contentType = "row_recent") {
-                    HomeRow(
-                        title = "Nouveautés",
-                        items = uiState.recentAdditions,
-                        displayData = uiState.displayData,
-                        showResetProgress = false,
-                        onOpenDetails = onOpenDetails,
-                        onResetProgress = onResetProgress,
-                        listState = recentAdditionsListState,
-                    )
-                }
-                item(key = "row_recommendations", contentType = "row_recommendations") {
-                    HomeRow(
-                        title = "Recommandations",
-                        items = uiState.recommendations,
-                        displayData = uiState.displayData,
-                        showResetProgress = false,
-                        onOpenDetails = onOpenDetails,
-                        onResetProgress = onResetProgress,
-                        listState = recommendationsListState,
-                    )
-                }
-                item(key = "row_series", contentType = "row_series") {
-                    HomeRow(
-                        title = "Séries",
-                        items = uiState.series,
-                        displayData = uiState.displayData,
-                        showResetProgress = false,
-                        onOpenDetails = onOpenDetails,
-                        onResetProgress = onResetProgress,
-                        listState = seriesListState,
-                    )
-                }
-                item(key = "row_movies", contentType = "row_movies") {
-                    HomeRow(
-                        title = "Films",
-                        items = uiState.movies,
-                        displayData = uiState.displayData,
-                        showResetProgress = false,
-                        onOpenDetails = onOpenDetails,
-                        onResetProgress = onResetProgress,
-                        listState = moviesListState,
-                    )
-                }
-                item(key = "row_alphabetical", contentType = "row_alphabetical") {
-                    HomeRow(
-                        title = "De A à Z",
-                        items = uiState.alphabetical,
-                        displayData = uiState.displayData,
-                        showResetProgress = false,
-                        onOpenDetails = onOpenDetails,
-                        onResetProgress = onResetProgress,
-                        listState = alphabeticalListState,
-                    )
+                    item(key = "row_recommendations", contentType = "row_recommendations") {
+                        HomeRow(
+                            title = "Recommandations",
+                            items = uiState.recommendations,
+                            displayData = uiState.displayData,
+                            showResetProgress = false,
+                            onOpenDetails = onOpenDetails,
+                            onResetProgress = onResetProgress,
+                            listState = recommendationsListState,
+                        )
+                    }
+                    item(key = "row_series", contentType = "row_series") {
+                        HomeRow(
+                            title = "Séries",
+                            items = uiState.series,
+                            displayData = uiState.displayData,
+                            showResetProgress = false,
+                            onOpenDetails = onOpenDetails,
+                            onResetProgress = onResetProgress,
+                            listState = seriesListState,
+                        )
+                    }
+                    item(key = "row_movies", contentType = "row_movies") {
+                        HomeRow(
+                            title = "Films",
+                            items = uiState.movies,
+                            displayData = uiState.displayData,
+                            showResetProgress = false,
+                            onOpenDetails = onOpenDetails,
+                            onResetProgress = onResetProgress,
+                            listState = moviesListState,
+                        )
+                    }
+                    item(key = "row_alphabetical", contentType = "row_alphabetical") {
+                        HomeRow(
+                            title = "De A à Z",
+                            items = uiState.alphabetical,
+                            displayData = uiState.displayData,
+                            showResetProgress = false,
+                            onOpenDetails = onOpenDetails,
+                            onResetProgress = onResetProgress,
+                            listState = alphabeticalListState,
+                        )
+                    }
                 }
             }
         }
@@ -232,7 +255,7 @@ private fun LoadingContent(modifier: Modifier = Modifier) {
 
 /** Bibliothèque vide après scan (équivalent de l'écran d'accueil sans vidéos du web). */
 @Composable
-private fun EmptyLibraryContent(modifier: Modifier = Modifier) {
+private fun EmptyLibraryContent(onRefresh: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -244,11 +267,50 @@ private fun EmptyLibraryContent(modifier: Modifier = Modifier) {
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Aucune vidéo trouvée sur l'appareil. Ajoutez des vidéos dans vos dossiers (Movies, Download…) puis relancez l'application.",
+            text = "Aucune vidéo trouvée sur l'appareil. Ajoutez des vidéos dans vos dossiers (Movies, Download…).",
             color = Zinc500,
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 12.dp),
+            modifier = Modifier.padding(vertical = 12.dp),
         )
+        Button(
+            onClick = onRefresh,
+            colors = ButtonDefaults.buttonColors(containerColor = Red600, contentColor = White),
+        ) {
+            Text(text = "Analyser à nouveau", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** Affiches et résumés non récupérés : dit pourquoi et propose de corriger. */
+@Composable
+private fun MetadataErrorBanner(
+    error: MetadataError,
+    onAction: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isInvalidKey = error == MetadataError.INVALID_KEY
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 16.dp)
+            .background(Zinc900, RoundedCornerShape(16.dp))
+            .padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (isInvalidKey) "Clé TMDB refusée." else "Affiches incomplètes : TMDB est injoignable.",
+            color = White,
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onAction) {
+            Text(text = if (isInvalidKey) "Vérifier" else "Réessayer", color = Red600, fontWeight = FontWeight.Bold)
+        }
+        IconButton(onClick = onDismiss) {
+            Icon(imageVector = Icons.Filled.Close, contentDescription = "Masquer ce message", tint = Zinc500)
+        }
     }
 }
 

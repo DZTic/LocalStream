@@ -17,7 +17,6 @@ import com.localstream.app.data.repository.VideoRepository
 import com.localstream.app.data.scanner.MediaScanner
 import com.localstream.app.di.AppContainer
 import com.localstream.app.domain.model.MovieCollection
-import com.localstream.app.domain.model.SubtitleEntry
 import com.localstream.app.domain.model.VideoItem
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -94,7 +93,6 @@ class PlaylistsViewModelTest {
 
     private class FakeScanner : MediaScanner {
         override fun scanVideoFiles(): List<VideoItem> = emptyList()
-        override fun scanSubtitleFiles(): List<SubtitleEntry> = emptyList()
         override fun scanAndGroup(
             whitelistedVideos: Set<String>,
             movieCollections: Map<String, MovieCollection>,

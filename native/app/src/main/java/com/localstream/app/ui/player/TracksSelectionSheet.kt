@@ -159,50 +159,8 @@ fun TracksSelectionSheet(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Text("Synchronisation sous-titres", color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                OutlinedButton(
-                    onClick = { onAdjustSubtitleOffset(-500L) },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("-0.5s", fontSize = 11.sp)
-                }
-                OutlinedButton(
-                    onClick = { onAdjustSubtitleOffset(-100L) },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("-0.1s", fontSize = 11.sp)
-                }
-                Text(
-                    text = "${if (subtitleOffsetMs >= 0) "+$subtitleOffsetMs" else "$subtitleOffsetMs"}ms",
-                    color = Red600,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clickable(enabled = subtitleOffsetMs != 0L, onClick = onResetSubtitleOffset)
-                        .padding(horizontal = 4.dp),
-                )
-                OutlinedButton(
-                    onClick = { onAdjustSubtitleOffset(100L) },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("+0.1s", fontSize = 11.sp)
-                }
-                OutlinedButton(
-                    onClick = { onAdjustSubtitleOffset(500L) },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("+0.5s", fontSize = 11.sp)
-                }
+            if (subtitleTracks.any { it.isSelected }) {
+                SubtitleOffsetControls(subtitleOffsetMs, onAdjustSubtitleOffset, onResetSubtitleOffset)
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -236,3 +194,57 @@ fun TracksSelectionSheet(
     }
 }
 
+@Composable
+private fun SubtitleOffsetControls(
+    subtitleOffsetMs: Long,
+    onAdjustSubtitleOffset: (Long) -> Unit,
+    onResetSubtitleOffset: () -> Unit,
+) {
+    Column {
+        Text("Synchronisation sous-titres", color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            OutlinedButton(
+                onClick = { onAdjustSubtitleOffset(-500L) },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("-0.5s", fontSize = 11.sp)
+            }
+            OutlinedButton(
+                onClick = { onAdjustSubtitleOffset(-100L) },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("-0.1s", fontSize = 11.sp)
+            }
+            Text(
+                text = "${if (subtitleOffsetMs >= 0) "+$subtitleOffsetMs" else "$subtitleOffsetMs"}ms",
+                color = Red600,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clickable(enabled = subtitleOffsetMs != 0L, onClick = onResetSubtitleOffset)
+                    .padding(horizontal = 4.dp),
+            )
+            OutlinedButton(
+                onClick = { onAdjustSubtitleOffset(100L) },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("+0.1s", fontSize = 11.sp)
+            }
+            OutlinedButton(
+                onClick = { onAdjustSubtitleOffset(500L) },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("+0.5s", fontSize = 11.sp)
+            }
+        }
+    }
+}

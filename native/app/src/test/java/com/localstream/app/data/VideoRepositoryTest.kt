@@ -3,7 +3,6 @@ package com.localstream.app.data
 import com.localstream.app.data.repository.VideoRepository
 import com.localstream.app.data.scanner.MediaScanner
 import com.localstream.app.domain.model.MovieCollection
-import com.localstream.app.domain.model.SubtitleEntry
 import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.domain.model.VisibilityRules
 import org.junit.Assert.assertEquals
@@ -63,7 +62,6 @@ class VideoRepositoryTest {
                 scanCount++
                 return listOf(VideoItem(url = "file://test.mp4", name = "Test.mp4"))
             }
-            override fun scanSubtitleFiles() = emptyList<SubtitleEntry>()
             override fun scanAndGroup(
                 whitelistedVideos: Set<String>,
                 movieCollections: Map<String, MovieCollection>,
@@ -80,7 +78,7 @@ class VideoRepositoryTest {
     }
 
     @Test
-    fun scanAndLoad_previewsFirstVisibleBatchThenCommitsCompleteGroupsAndSubtitles() {
+    fun scanAndLoad_previewsFirstVisibleBatchThenCommitsCompleteGroups() {
         val hidden = VideoItem(url = "hidden", name = "VID_20240315_143022.mp4")
         val allowed = hidden.copy(url = "allowed", name = "VID_20240316_143022.mp4")
         val first = VideoItem(url = "ep1", name = "Beta.S01E01.mkv")
@@ -93,7 +91,7 @@ class VideoRepositoryTest {
                 onBatchScanned(listOf(hidden))
                 assertEquals(0, previewCount)
                 onBatchScanned(listOf(allowed, first))
-                assertEquals(1, previewCount) // Before the final page or subtitle scan.
+                assertEquals(1, previewCount) // Before the final page.
                 onBatchScanned(listOf(second))
                 assertEquals(1, previewCount)
                 return files
@@ -105,7 +103,7 @@ class VideoRepositoryTest {
                 releaseDates: Map<String, String>,
                 rawVideos: List<VideoItem>?,
             ): List<VideoItem> = com.localstream.app.domain.VideoGrouper.groupVideos(
-                rawVideos.orEmpty().map { it.copy(subtitleNativePath = "subtitle") },
+                rawVideos.orEmpty(),
                 movieCollections, releaseDates, whitelistedVideos,
             )
         }
@@ -122,18 +120,15 @@ class VideoRepositoryTest {
         assertEquals(2, result.size)
         val episodes = result.single { it.isSeriesGroup }.episodes.orEmpty()
         assertEquals(listOf(first.name, second.name), episodes.map { it.name })
-        assertTrue(episodes.all { it.subtitleNativePath == "subtitle" })
     }
 
     @Test
     fun scanAndLoad_refreshKeepsCatalogueUntilCompletionAndRemovesDeletedFiles() {
         var files = listOf(VideoItem(url = "old", name = "Old.mkv"))
-        var subtitleCacheCleared = false
         val scanner = object : MediaScanner by FakeMediaScanner(emptyList()) {
             override fun scanVideoFiles() = files
             override fun scanVideoFiles(onBatchScanned: (List<VideoItem>) -> Unit): List<VideoItem> =
                 files.also { if (it.isNotEmpty()) onBatchScanned(it) }
-            override fun clearSubtitleCache() { subtitleCacheCleared = true }
         }
         val repository = VideoRepository(scanner)
         val original = repository.scanAndLoad()
@@ -142,41 +137,15 @@ class VideoRepositoryTest {
         val refreshed = repository.scanAndLoad(forceRefresh = true, onInitialContent = { _, _ ->
             error("An existing catalogue must not be replaced by a partial scan")
         })
-        assertTrue(subtitleCacheCleared)
         assertEquals(listOf("New.mkv"), refreshed.map { it.name })
         files = emptyList()
         assertTrue(repository.scanAndLoad(forceRefresh = true).isEmpty())
         assertTrue(repository.getRawVideos().isEmpty())
     }
-
-    @Test
-    fun attachSubtitles_regroupsOnlyWhenASubtitleMatches() {
-        val movie = VideoItem(url = "a", name = "Alpha.mkv")
-        val episode = VideoItem(url = "b", name = "Beta.S01E01.mkv")
-        var matches = emptyMap<String, String>()
-        val scanner = object : MediaScanner by FakeMediaScanner(listOf(movie, episode)) {
-            override fun matchSubtitles(videos: List<VideoItem>): List<VideoItem> =
-                videos.map { video -> matches[video.name]?.let { video.copy(subtitleNativePath = it) } ?: video }
-        }
-        val repository = VideoRepository(scanner)
-        val published = repository.scanAndLoad()
-
-        assertTrue(repository.attachSubtitles() == null)
-        assertEquals(published, repository.getGroupedVideos())
-
-        matches = mapOf(episode.name to "content://sub")
-        val regrouped = repository.attachSubtitles()
-
-        val matchedEpisode = regrouped.orEmpty().single { it.isSeriesGroup }.episodes.orEmpty().single()
-        assertEquals("content://sub", matchedEpisode.subtitleNativePath)
-        assertEquals(regrouped, repository.getGroupedVideos())
-        assertEquals("content://sub", repository.getRawVideos().single { it.name == episode.name }.subtitleNativePath)
-    }
 }
 
 private class FakeMediaScanner(private val videos: List<VideoItem>) : MediaScanner {
     override fun scanVideoFiles() = videos
-    override fun scanSubtitleFiles() = emptyList<SubtitleEntry>()
     override fun scanAndGroup(
         whitelistedVideos: Set<String>,
         movieCollections: Map<String, MovieCollection>,
