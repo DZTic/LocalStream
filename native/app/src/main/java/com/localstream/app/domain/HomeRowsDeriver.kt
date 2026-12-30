@@ -75,7 +75,7 @@ object HomeRowsDeriver {
         val alphabeticalSorted = getAlphabeticalSorted(filteredSorted)
 
         return StaticHomeRows(
-            recentAdditions = unwatchedOnly(grouped.asReversed().take(ROW_LIMIT)),
+            recentAdditions = unwatchedGrouped.sortedByDescending { it.lastModified }.take(ROW_LIMIT),
             recommendations = unwatchedOnly(grouped.take(ROW_LIMIT)),
             series = unwatchedOnly(grouped.filter { it.isSeriesGroup }).take(CATEGORY_ROW_LIMIT),
             movies = unwatchedOnly(grouped.filter { !it.isSeriesGroup }).take(CATEGORY_ROW_LIMIT),

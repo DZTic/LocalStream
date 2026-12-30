@@ -42,9 +42,22 @@ class HomeRowsDeriverTest {
     private val grouped = listOf(filmA, show, filmB, filmC) // récent → ancien
 
     @Test
-    fun `nouveautés = ordre scan inversé, limité à 15`() {
-        val rows = HomeRowsDeriver.derive(grouped, grouped, emptyMap(), emptyMap())
-        assertEquals(listOf(filmC, filmB, show, filmA), rows.recentAdditions)
+    fun `nouveautés = plus récents d'abord, une série remonte avec son dernier épisode`() {
+        val newEpisode = ep2.copy(lastModified = 400)
+        val library = VideoGrouper.groupVideos(
+            listOf(filmC, filmA, ep1.copy(lastModified = 50), newEpisode, filmB),
+            emptyMap(), emptyMap(), setOf(filmC.name),
+        )
+        val rows = HomeRowsDeriver.derive(library, library, emptyMap(), emptyMap())
+        assertEquals(listOf("Show", filmA.name, filmB.name, filmC.name), rows.recentAdditions.map { it.name })
+    }
+
+    @Test
+    fun `nouveautés = 15 éléments même quand les plus récents sont déjà vus`() {
+        val movies = (1..20).map { movie("Movie_$it.mp4", lastModified = it.toLong()) }
+        val watched = movies.takeLast(3).associate { it.name to true }
+        val rows = HomeRowsDeriver.derive(movies, movies, watched, emptyMap())
+        assertEquals((17 downTo 3).map { "Movie_$it.mp4" }, rows.recentAdditions.map { it.name })
     }
 
     @Test
