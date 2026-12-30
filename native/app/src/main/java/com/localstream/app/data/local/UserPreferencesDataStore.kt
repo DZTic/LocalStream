@@ -39,6 +39,25 @@ class UserPreferencesDataStore(private val context: Context) {
         ds.edit { it[Keys.WHITELISTED_VIDEOS] = whitelist }
     }
 
+    // -------- Vidéos masquées par l'utilisateur --------
+
+    val hiddenVideos: Flow<Set<String>> = ds.data.map { prefs ->
+        prefs[Keys.HIDDEN_VIDEOS] ?: emptySet()
+    }
+
+    /**
+     * Affiche ou masque une vidéo. La whitelist ne retient que les vidéos écartées par le filtre
+     * automatique ([isAutoHidden]), et la liste masquée que celles qu'il laisse passer.
+     */
+    suspend fun setVideoVisible(name: String, isVisible: Boolean, isAutoHidden: Boolean) {
+        ds.edit { prefs ->
+            val included = prefs[Keys.WHITELISTED_VIDEOS].orEmpty()
+            val hidden = prefs[Keys.HIDDEN_VIDEOS].orEmpty()
+            prefs[Keys.WHITELISTED_VIDEOS] = if (isVisible && isAutoHidden) included + name else included - name
+            prefs[Keys.HIDDEN_VIDEOS] = if (!isVisible && !isAutoHidden) hidden + name else hidden - name
+        }
+    }
+
     // -------- Force-available --------
 
     /** Stock\u00e9 en JSON compl\u00e9mentaire; la map est petite donc un String suffit. */
@@ -100,6 +119,7 @@ class UserPreferencesDataStore(private val context: Context) {
 
     private object Keys {
         val WHITELISTED_VIDEOS = stringSetPreferencesKey("whitelisted_videos")
+        val HIDDEN_VIDEOS = stringSetPreferencesKey("hidden_videos")
         val FORCE_AVAILABLE_JSON = stringPreferencesKey("force_available_json")
         val VIDEO_PLAYER_MODE = stringPreferencesKey("video_player_mode")
         val EXTERNAL_PLAYER_PACKAGE = stringPreferencesKey("external_player_package")

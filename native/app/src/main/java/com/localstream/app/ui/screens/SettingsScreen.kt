@@ -59,6 +59,8 @@ import com.localstream.app.LocalStreamApplication
 import com.localstream.app.R
 import com.localstream.app.ui.components.TopBar
 import com.localstream.app.ui.settings.SettingsViewModel
+import com.localstream.app.ui.settings.VideoVisibilitySection
+import com.localstream.app.ui.settings.VideoVisibilityViewModel
 import com.localstream.app.ui.theme.Black
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
@@ -431,6 +433,10 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            VideoVisibilitySection(
+                viewModel = viewModel(factory = VideoVisibilityViewModel.factory(container)),
+            )
 
             // Section Syst?me
             Button(

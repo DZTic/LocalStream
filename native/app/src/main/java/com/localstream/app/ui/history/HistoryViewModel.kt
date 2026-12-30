@@ -267,7 +267,8 @@ class HistoryViewModel(
         remainingNames: List<String>,
         context: HistoryContext,
     ): List<HistoryItemUiState> {
-        val orphanDummyVideos = remainingNames.map { name ->
+        val shownNames = remainingNames.filterNot(container.videoRepository::isHiddenByUser)
+        val orphanDummyVideos = shownNames.map { name ->
             val raw = context.rawVideos.find { it.name == name || it.path == name }
             raw ?: VideoItem(name = name, url = "", path = "", size = 0, duration = 0)
         }

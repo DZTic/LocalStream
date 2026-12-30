@@ -94,6 +94,11 @@ open class SettingsRepository(
         dataStore?.saveWhitelistedVideos(whitelist)
     }
 
+    open val hiddenVideos: Flow<Set<String>> get() = dataStore?.hiddenVideos ?: flowOf(emptySet())
+    open suspend fun setVideoVisible(name: String, isVisible: Boolean, isAutoHidden: Boolean) {
+        dataStore?.setVideoVisible(name, isVisible, isAutoHidden)
+    }
+
     open val forceAvailableJson: Flow<String> get() = dataStore?.forceAvailableJson ?: flowOf("[]")
     open val observeForceAvailable: Flow<Set<String>> get() = dataStore?.forceAvailableJson?.map { jsonStr ->
         runCatching { Json.decodeFromString<List<String>>(jsonStr).toSet() }.getOrDefault(emptySet())

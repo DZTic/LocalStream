@@ -11,7 +11,7 @@ object VideoGrouper {
         whitelistedVideos: Set<String>
     ): List<VideoItem> {
         val filteredVideos = videos.filter { video ->
-            whitelistedVideos.contains(video.name) || !Formatters.isPersonalVideo(video.name, video.path)
+            whitelistedVideos.contains(video.name) || !Formatters.isPersonalVideo(video.name, video.path, video.duration)
         }
 
         val (seriesMap, standaloneList) = partitionSeriesAndStandalone(filteredVideos)

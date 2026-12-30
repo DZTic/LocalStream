@@ -5,6 +5,7 @@ import com.localstream.app.data.scanner.MediaScanner
 import com.localstream.app.domain.model.MovieCollection
 import com.localstream.app.domain.model.SubtitleEntry
 import com.localstream.app.domain.model.VideoItem
+import com.localstream.app.domain.model.VisibilityRules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -109,7 +110,7 @@ class VideoRepositoryTest {
             )
         }
         val repository = VideoRepository(scanner)
-        val result = repository.scanAndLoad(whitelistedVideos = whitelist, onInitialContent = { preview, batch ->
+        val result = repository.scanAndLoad(rules = VisibilityRules(included = whitelist), onInitialContent = { preview, batch ->
             previewCount++
             assertEquals(listOf(allowed, first), batch)
             assertEquals(setOf(allowed.name, "Beta"), preview.map { it.name }.toSet())

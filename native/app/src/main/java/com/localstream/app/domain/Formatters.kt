@@ -44,9 +44,11 @@ object Formatters {
     private val TRAILING_ZEROS_REGEX = Regex("\\.?0+$")
 
     private val suspectPaths = listOf(
-        "/dcim/", "/camera/", "/whatsapp/", "/snapchat/", "/instagram/",
-        "/telegram/", "/signal/", "/viber/", "/messenger/", "/tiktok/",
-        "/recordings/", "/screenrecord", "/screen_record", "/voicememos/"
+        "/dcim/", "/camera/", "/whatsapp", "/snapchat/", "/instagram/",
+        "/telegram/", "/signal/", "/viber/", "/messenger/", "/tiktok",
+        "/recordings/", "/screenrecord", "/screen_record", "/voicememos/",
+        "/screen record", "/facebook/", "/twitter/", "/reddit/", "/discord/", "/bereal/",
+        "/snaptik", "/capcut", "/inshot", "/gopro", "/insta360", "/dji",
     )
 
     private val personalPatterns = listOf(
@@ -62,8 +64,27 @@ object Formatters {
         Regex("^\\d+\\.(mp4|mkv|avi|mov|webm)$", RegexOption.IGNORE_CASE),
         Regex("^\\d{4}[-_.\\s]\\d{2}[-_.\\s]\\d{2}[\\s_-]\\d{2}[.:_]\\d{2}"),
         Regex("^screen.?record", RegexOption.IGNORE_CASE),
-        Regex("^\\d{14}\\.(mp4|avi|mkv)$", RegexOption.IGNORE_CASE)
+        Regex("^\\d{14}\\.(mp4|avi|mkv)$", RegexOption.IGNORE_CASE),
+        // Appareil photo, messageries et réseaux sociaux, une fois le fichier déplacé (Download, Movies…).
+        Regex("^(vid|video|pxl|signal)[-_ ]?\\d{4}-?\\d{2}-?\\d{2}"),
+        Regex("^(received|lv|inshot|fb_vid)_\\d+"),
+        Regex("^(rpreplay|snaptik|ssstik|capcut)"),
     )
+
+    /** Premières lettres possibles des motifs ci-dessus : évite les regex sur les autres noms. */
+    private const val PERSONAL_PATTERN_INITIALS = "0123456789vimdscagwplrf"
+
+    /** En dessous de cette durée, une vidéo sans indice de film ou de série est un clip personnel. */
+    const val PERSONAL_CLIP_MAX_DURATION_SEC = 15 * 60L
+
+    /** Indices d'un vrai épisode ou d'une release, qui peuvent être courts. */
+    private val episodeOrReleaseRegex = Regex(
+        "(?<![a-z0-9])s\\d{1,2}[ ._-]*e\\d{1,3}(?!\\d)" +
+            "|(?<![a-z0-9])\\d{1,2}x\\d{2,3}(?![a-z0-9])" +
+            "|(?<![a-z])[eé]pisode[ ._-]*\\d{1,3}(?!\\d)" +
+            "|(?<![a-z0-9])(blu-?ray|bdrip|brrip|web-?rip|web-?dl|dvdrip|hdrip|hdtv|x26[45]|vostfr|truefrench|remux)(?![a-z0-9])",
+    )
+    private val seasonFolderRegex = Regex("(?<![a-z])(saison|season)[ ._-]*\\d{1,2}(?!\\d)|^s\\d{1,2}$")
 
     fun formatSize(bytes: Long): String {
         if (bytes <= 0L) return "0 B"
@@ -98,9 +119,7 @@ object Formatters {
 
     private fun mayMatchPersonalPattern(name: String): Boolean {
         if (name.isEmpty()) return false
-        val c = name[0]
-        return (c in '0'..'9') || c == 'v' || c == 'i' || c == 'm' || c == 'd' ||
-            c == 's' || c == 'c' || c == 'a' || c == 'g' || c == 'w'
+        return name[0] in PERSONAL_PATTERN_INITIALS
     }
 
     /** Test bon marché (sans regex) : dossier caméra, messagerie, enregistrement d'écran… */
@@ -109,11 +128,20 @@ object Formatters {
         return suspectPaths.any { p.contains(it) }
     }
 
-    fun isPersonalVideo(name: String, path: String): Boolean {
+    /** [durationSec] vaut 0 si la durée est inconnue : elle n'est alors pas prise en compte. */
+    fun isPersonalVideo(name: String, path: String, durationSec: Long = 0L): Boolean {
         if (isInPersonalFolder(path)) return true
 
         val n = name.lowercase()
-        return mayMatchPersonalPattern(n) && personalPatterns.any { it.containsMatchIn(n) }
+        val hasPersonalName = mayMatchPersonalPattern(n) && personalPatterns.any { it.containsMatchIn(n) }
+        val isShort = durationSec in 1 until PERSONAL_CLIP_MAX_DURATION_SEC
+        return hasPersonalName || (isShort && !looksLikeEpisodeOrRelease(n, path))
+    }
+
+    private fun looksLikeEpisodeOrRelease(lowercaseName: String, path: String): Boolean {
+        if (episodeOrReleaseRegex.containsMatchIn(lowercaseName)) return true
+        val folder = VideoNameParser.parentFolder(path).substringAfterLast('/').lowercase()
+        return seasonFolderRegex.containsMatchIn(folder)
     }
 }
 

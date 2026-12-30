@@ -20,6 +20,7 @@ import com.localstream.app.domain.model.SortBy
 import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.model.VideoDisplayData
 import com.localstream.app.domain.model.VideoItem
+import com.localstream.app.domain.model.VisibilityRules
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.FlowPreview
@@ -34,6 +35,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
@@ -114,6 +117,7 @@ class LibraryViewModel(
         require(metadataChunkSize > 0)
         observeWatchState()
         observePreferences()
+        observeVideoVisibility()
         observeSearchQuery()
     }
 
@@ -128,14 +132,14 @@ class LibraryViewModel(
         scanJob = viewModelScope.launch {
             _uiState.update { it.copy(isScanning = true) }
             try {
-                val whitelist = settingsRepository.whitelistedVideos.firstOrNull() ?: emptySet()
+                val rules = currentVisibilityRules()
                 // Lecture chiffrée (Keystore, ~65 ms au premier accès) en parallèle du scan :
                 // la clé ne sert qu'après la publication du catalogue.
                 val hasKeyDeferred = async(ioDispatcher) { settingsRepository.getTmdbApiKey().isNotBlank() }
 
                 val grouped = withContext(ioDispatcher) {
                     videoRepository.scanAndLoad(
-                        whitelistedVideos = whitelist,
+                        rules = rules,
                         forceRefresh = forceRefresh,
                         onInitialContent = ::publishScanPreview,
                     )
@@ -155,7 +159,7 @@ class LibraryViewModel(
 
                 if (hasKey) {
                     _uiState.update { it.copy(isFetchingMetadata = true) }
-                    enrichAndRegroup(grouped, whitelist)
+                    enrichAndRegroup(grouped)
                 }
 
                 // Sous-titres locaux en dernier : requête MediaStore.Files hors du chemin critique.
@@ -195,11 +199,21 @@ class LibraryViewModel(
      * regroupe les films en sagas grâce aux collections TMDB (2ᵉ passe de
      * regroupement, comme le web qui groupe après récupération des métadonnées).
      */
-    private suspend fun enrichAndRegroup(grouped: List<VideoItem>, whitelist: Set<String>) {
+    private suspend fun enrichAndRegroup(grouped: List<VideoItem>) {
         fetchMetadataIntoState(grouped)
 
-        val meta = _uiState.value.metadata
-        val collections = meta.values
+        if (movieCollections().isEmpty()) return
+
+        val regrouped = regroupWithCurrentRules()
+        if (regrouped.map { it.name } != _uiState.value.videos.map { it.name }) {
+            publishVideos(regrouped)
+            // Enrichit les nouveaux groupes (sagas) absents de la map.
+            fetchMetadataIntoState(regrouped)
+        }
+    }
+
+    private fun movieCollections(): Map<String, MovieCollection> =
+        _uiState.value.metadata.values
             .filter { it.collectionId != null && !it.collectionName.isNullOrBlank() }
             .associate {
                 it.queryKey to MovieCollection(
@@ -208,24 +222,22 @@ class LibraryViewModel(
                 )
             }
 
-        if (collections.isEmpty()) return
-
-        val regrouped = withContext(ioDispatcher) {
+    /** Relit les choix de l'utilisateur : ils ont pu changer pendant l'enrichissement réseau. */
+    private suspend fun regroupWithCurrentRules(): List<VideoItem> {
+        val rules = currentVisibilityRules()
+        return withContext(ioDispatcher) {
             videoRepository.regroup(
-                movieCollections = collections,
+                movieCollections = movieCollections(),
                 releaseDates = _uiState.value.releaseDates,
-                whitelistedVideos = whitelist,
+                rules = rules,
             )
         }
-        if (regrouped.map { it.name } != _uiState.value.videos.map { it.name }) {
-            publishVideos(regrouped)
-            // Enrichit les nouveaux groupes (sagas) absents de la map.
-            val missing = regrouped.filter {
-                VideoUiSelectors.metadataKey(it) !in _uiState.value.metadata
-            }
-            fetchMetadataIntoState(missing)
-        }
     }
+
+    private suspend fun currentVisibilityRules() = VisibilityRules(
+        included = settingsRepository.whitelistedVideos.firstOrNull().orEmpty(),
+        hidden = settingsRepository.hiddenVideos.firstOrNull().orEmpty(),
+    )
 
     /**
      * Récupère les métadonnées par paquets en tâche de fond et débounce/accumule
@@ -315,6 +327,21 @@ class LibraryViewModel(
             settingsRepository.tmdbBannerDismissed.collect { dismissed ->
                 _uiState.update { it.copy(tmdbBannerDismissed = dismissed) }
             }
+        }
+    }
+
+    /** Applique immédiatement une vidéo masquée ou réaffichée depuis les Paramètres, sans nouveau scan. */
+    private fun observeVideoVisibility() {
+        viewModelScope.launch {
+            combine(settingsRepository.whitelistedVideos, settingsRepository.hiddenVideos, ::VisibilityRules)
+                .distinctUntilChanged()
+                .drop(1)
+                .collectLatest {
+                    if (videoRepository.getRawVideos().isEmpty()) return@collectLatest
+                    val regrouped = regroupWithCurrentRules()
+                    publishVideos(regrouped)
+                    if (_uiState.value.hasTmdbKey == true) fetchMetadataIntoState(regrouped)
+                }
         }
     }
 
