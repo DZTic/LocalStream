@@ -27,6 +27,7 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.localstream.app.ui.theme.AppIcons
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc800
@@ -243,22 +245,27 @@ private fun SubtitleOffsetControls(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
                 modifier = Modifier.weight(1f),
             ) {
-                Text("-0.5s", fontSize = 11.sp)
+                Text("-0.5s", fontSize = 12.sp)
             }
             OutlinedButton(
                 onClick = { onAdjustSubtitleOffset(-100L) },
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
                 modifier = Modifier.weight(1f),
             ) {
-                Text("-0.1s", fontSize = 11.sp)
+                Text("-0.1s", fontSize = 12.sp)
             }
             Text(
                 text = "${if (subtitleOffsetMs >= 0) "+$subtitleOffsetMs" else "$subtitleOffsetMs"}ms",
-                color = Red600,
+                color = Red400,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
-                    .clickable(enabled = subtitleOffsetMs != 0L, onClick = onResetSubtitleOffset)
+                    .clickable(
+                        enabled = subtitleOffsetMs != 0L,
+                        onClickLabel = "Remettre à zéro",
+                        onClick = onResetSubtitleOffset,
+                    )
+                    .minimumInteractiveComponentSize()
                     .padding(horizontal = 4.dp),
             )
             OutlinedButton(
@@ -266,14 +273,14 @@ private fun SubtitleOffsetControls(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
                 modifier = Modifier.weight(1f),
             ) {
-                Text("+0.1s", fontSize = 11.sp)
+                Text("+0.1s", fontSize = 12.sp)
             }
             OutlinedButton(
                 onClick = { onAdjustSubtitleOffset(500L) },
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = White, containerColor = Zinc800),
                 modifier = Modifier.weight(1f),
             ) {
-                Text("+0.5s", fontSize = 11.sp)
+                Text("+0.5s", fontSize = 12.sp)
             }
         }
     }

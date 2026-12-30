@@ -39,8 +39,9 @@ import coil.size.Precision
 import com.localstream.app.domain.Formatters
 import com.localstream.app.domain.VideoUiSelectors
 import com.localstream.app.domain.model.VideoItem
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
-import com.localstream.app.ui.theme.Zinc500
+import com.localstream.app.ui.theme.Zinc400
 import com.localstream.app.ui.theme.Zinc700
 import com.localstream.app.ui.theme.Zinc800
 
@@ -168,7 +169,7 @@ fun VideoCard(
         // Titre sous la vignette.
         Text(
             text = title,
-            color = Zinc500,
+            color = Zinc400,
             style = MaterialTheme.typography.labelSmall,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -178,9 +179,9 @@ fun VideoCard(
         if (video.isSeriesGroup && !episodeLabel.isNullOrEmpty()) {
             Text(
                 text = episodeLabel,
-                color = if (episodeLabel.startsWith("En cours")) Red600 else Zinc500,
+                color = if (episodeLabel.startsWith("En cours")) Red400 else Zinc400,
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp),
@@ -249,7 +250,7 @@ private fun PosterImage(
         ) {
             Text(
                 text = title,
-                color = Zinc500,
+                color = Zinc400,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
@@ -270,7 +271,7 @@ private fun Badge(
     Text(
         text = text.uppercase(),
         color = Color.White,
-        fontSize = 9.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         modifier = modifier
             .background(background, BadgeShape)

@@ -43,7 +43,7 @@ import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.ui.components.VideoGrid
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
-import com.localstream.app.ui.theme.Zinc500
+import com.localstream.app.ui.theme.Zinc400
 import com.localstream.app.ui.theme.Zinc800
 import com.localstream.app.ui.theme.Zinc900
 
@@ -101,7 +101,7 @@ fun SearchScreen(
                         )
                         Text(
                             text = trimmedQuery,
-                            color = Zinc500,
+                            color = Zinc400,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -133,7 +133,7 @@ fun SearchScreen(
         } else if (results.isEmpty()) {
             if (!isUrl) Text(
                 text = "Aucun résultat trouvé pour \"$query\"",
-                color = Zinc500,
+                color = Zinc400,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
                     .padding(32.dp)
@@ -174,7 +174,7 @@ private fun SearchTopBar(
         TextField(
             value = query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Rechercher un titre...", color = Zinc500) },
+            placeholder = { Text("Rechercher un titre...", color = Zinc400) },
             leadingIcon = {
                 Icon(Icons.Filled.Search, contentDescription = null, tint = White)
             },
@@ -212,7 +212,7 @@ private fun SearchTopBar(
 private fun EmptySearchHint() {
     Text(
         text = "Recherchez un film ou une série par son titre.",
-        color = Zinc500,
+        color = Zinc400,
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.padding(32.dp),
     )

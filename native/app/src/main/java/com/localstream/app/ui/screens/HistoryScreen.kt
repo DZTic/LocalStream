@@ -61,9 +61,10 @@ import com.localstream.app.ui.components.UndoSnackbarHost
 import com.localstream.app.ui.history.HistoryItemUiState
 import com.localstream.app.ui.history.HistoryViewModel
 import com.localstream.app.ui.theme.Black
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
-import com.localstream.app.ui.theme.Zinc500
+import com.localstream.app.ui.theme.Zinc400
 import com.localstream.app.ui.theme.Zinc800
 import com.localstream.app.ui.theme.Zinc900
 
@@ -285,7 +286,7 @@ private fun HistoryItemCard(
                     ) {
                         Text(
                             text = item.cleanTitle,
-                            color = Zinc500,
+                            color = Zinc400,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
@@ -299,7 +300,7 @@ private fun HistoryItemCard(
                     Text(
                         text = badgeText.uppercase(),
                         color = White,
-                        fontSize = 9.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .background(Red600, RoundedCornerShape(4.dp))
@@ -346,9 +347,9 @@ private fun HistoryItemCard(
                 if (!item.episodeLabel.isNullOrEmpty()) {
                     Text(
                         text = item.episodeLabel,
-                        color = if (item.episodeLabel.startsWith("En cours")) Red600 else Zinc500,
+                        color = if (item.episodeLabel.startsWith("En cours")) Red400 else Zinc400,
                         style = MaterialTheme.typography.labelSmall,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),

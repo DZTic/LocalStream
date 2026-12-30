@@ -81,10 +81,11 @@ import com.localstream.app.ui.details.EpisodeUiState
 import com.localstream.app.ui.subtitles.SubtitlePickerSheet
 import com.localstream.app.ui.subtitles.SubtitlePickerViewModel
 import com.localstream.app.ui.theme.Black
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc300
-import com.localstream.app.ui.theme.Zinc500
+import com.localstream.app.ui.theme.Zinc400
 import com.localstream.app.ui.theme.Zinc700
 import com.localstream.app.ui.theme.Zinc800
 import com.localstream.app.ui.theme.Zinc900
@@ -345,7 +346,7 @@ private fun DetailsTitleAndBadges(
         }
         Text(
             text = badgeText,
-            color = Red600,
+            color = Red400,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
         )
@@ -417,7 +418,7 @@ private fun DetailsActionButtons(
             Icon(
                 Icons.Filled.Refresh,
                 contentDescription = "Recharger TMDB",
-                tint = if (uiState.isLoadingTmdb) Zinc500 else White,
+                tint = if (uiState.isLoadingTmdb) Zinc400 else White,
             )
         }
 
@@ -490,7 +491,7 @@ private fun DetailsRefreshStatus(uiState: DetailsUiState) {
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = error,
-            color = Red600,
+            color = Red400,
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -510,7 +511,7 @@ private fun DetailsSynopsisSection(overview: String?) {
             )
             Text(
                 text = if (isSynopsisExpanded) "RÉDUIRE" else "LIRE LA SUITE",
-                color = Red600,
+                color = Red400,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 4.dp),
@@ -715,7 +716,7 @@ private fun EpisodeItemRow(
                             ep.progressPercent > 0f -> {
                                 Text(
                                     text = "En cours (${(ep.progressPercent * 100).toInt()}%)",
-                                    color = Red600,
+                                    color = Red400,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -723,7 +724,7 @@ private fun EpisodeItemRow(
                             else -> {
                                 Text(
                                     text = "Non commencé",
-                                    color = Zinc500,
+                                    color = Zinc400,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -792,7 +793,7 @@ private fun EpisodeItemRow(
                             colors = ButtonDefaults.buttonColors(containerColor = Zinc800),
                             shape = RoundedCornerShape(4.dp),
                         ) {
-                            Text("Réinitialiser la progression", color = Red600, style = MaterialTheme.typography.labelSmall)
+                            Text("Réinitialiser la progression", color = Red400, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

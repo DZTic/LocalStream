@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.localstream.app.R
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 
@@ -87,7 +88,7 @@ fun TopBar(
         ) {
             Text(
                 text = "LOCALSTREAM",
-                color = Red600,
+                color = Red400,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-0.5).sp,

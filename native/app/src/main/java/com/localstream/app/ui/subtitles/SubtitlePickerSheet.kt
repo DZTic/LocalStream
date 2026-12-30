@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.localstream.app.domain.model.SubtitleInfo
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc800
@@ -97,12 +98,12 @@ fun SubtitlePickerSheet(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("OpenSubtitles", color = if (selectedTab == 0) Red600 else White) },
+                    text = { Text("OpenSubtitles", color = if (selectedTab == 0) Red400 else White) },
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Sur l'appareil", color = if (selectedTab == 1) Red600 else White) },
+                    text = { Text("Sur l'appareil", color = if (selectedTab == 1) Red400 else White) },
                 )
             }
 
@@ -140,7 +141,7 @@ fun SubtitlePickerSheet(
                         CircularProgressIndicator(color = Red600)
                     }
                 } else if (uiState.error != null) {
-                    Text(text = uiState.error, color = Red600, style = MaterialTheme.typography.bodyMedium)
+                    Text(text = uiState.error, color = Red400, style = MaterialTheme.typography.bodyMedium)
                 } else if (uiState.searchResults.isEmpty()) {
                     Text(
                         text = "Aucun sous-titre trouvé.",

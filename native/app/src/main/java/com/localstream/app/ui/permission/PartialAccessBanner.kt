@@ -20,7 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.localstream.app.ui.theme.Red500
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc900
 
@@ -49,10 +49,10 @@ fun PartialAccessBanner(modifier: Modifier = Modifier) {
         )
         Row {
             TextButton(onClick = { launcher.launch(StoragePermissions.required) }) {
-                Text(text = "Modifier la sélection", color = Red500, fontWeight = FontWeight.Bold)
+                Text(text = "Modifier la sélection", color = Red400, fontWeight = FontWeight.Bold)
             }
             TextButton(onClick = { openAppSettings(context) }) {
-                Text(text = "Tout autoriser", color = Red500, fontWeight = FontWeight.Bold)
+                Text(text = "Tout autoriser", color = Red400, fontWeight = FontWeight.Bold)
             }
         }
     }

@@ -39,9 +39,10 @@ import com.localstream.app.ui.components.TopBar
 import com.localstream.app.ui.components.VideoRow
 import com.localstream.app.ui.home.HomeUiState
 import com.localstream.app.ui.permission.PartialAccessBanner
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
-import com.localstream.app.ui.theme.Zinc500
+import com.localstream.app.ui.theme.Zinc400
 import com.localstream.app.ui.theme.Zinc900
 
 /** Seuil de scroll (px) au-delà duquel la TopBar devient opaque. */
@@ -273,7 +274,7 @@ private fun EmptyLibraryContent(isAccessPartial: Boolean, onRefresh: () -> Unit,
         )
         Text(
             text = "Aucune vidéo trouvée sur l'appareil. Ajoutez des vidéos dans vos dossiers (Movies, Download…).",
-            color = Zinc500,
+            color = Zinc400,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(vertical = 12.dp),
         )
@@ -312,10 +313,10 @@ private fun MetadataErrorBanner(
             modifier = Modifier.weight(1f),
         )
         TextButton(onClick = onAction) {
-            Text(text = if (isInvalidKey) "Vérifier" else "Réessayer", color = Red600, fontWeight = FontWeight.Bold)
+            Text(text = if (isInvalidKey) "Vérifier" else "Réessayer", color = Red400, fontWeight = FontWeight.Bold)
         }
         IconButton(onClick = onDismiss) {
-            Icon(imageVector = Icons.Filled.Close, contentDescription = "Masquer ce message", tint = Zinc500)
+            Icon(imageVector = Icons.Filled.Close, contentDescription = "Masquer ce message", tint = Zinc400)
         }
     }
 }
@@ -355,7 +356,7 @@ private fun TmdbBanner(
             )
             Text(
                 text = "Configurez une clé API TMDB (gratuite) pour récupérer automatiquement les affiches, résumés et regroupements en sagas.",
-                color = Zinc500,
+                color = Zinc400,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
                 modifier = Modifier.padding(vertical = 8.dp),
@@ -372,7 +373,7 @@ private fun TmdbBanner(
             Icon(
                 imageVector = Icons.Filled.Close,
                 contentDescription = "Masquer cette bannière",
-                tint = Zinc500,
+                tint = Zinc400,
             )
         }
     }

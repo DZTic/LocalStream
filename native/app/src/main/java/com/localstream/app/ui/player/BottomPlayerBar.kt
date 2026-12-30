@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.localstream.app.ui.theme.AppIcons
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc800
@@ -99,7 +100,7 @@ fun BottomPlayerBar(
                         onClick = onSkipIntro,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     ) {
-                        Text("+85s Intro", color = Red600, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("+85s Intro", color = Red400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 IconButton(onClick = onEnterPip) {

@@ -101,7 +101,7 @@ import com.localstream.app.ui.subtitles.SubtitlePickerSheet
 import com.localstream.app.ui.subtitles.SubtitlePickerViewModel
 import com.localstream.app.ui.theme.AppIcons
 import com.localstream.app.ui.theme.Black
-import com.localstream.app.ui.theme.Red500
+import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc800
@@ -998,13 +998,12 @@ private fun ResumeBanner(
             }
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.size(24.dp),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
                     contentDescription = "Fermer",
-                    tint = White.copy(alpha = 0.6f),
-                    modifier = Modifier.size(16.dp),
+                    tint = White.copy(alpha = 0.8f),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -1035,7 +1034,7 @@ private fun PlayerNoticeCard(
             )
             if (notice.offersExternalPlayer) {
                 TextButton(onClick = onOpenExternalPlayer) {
-                    Text("Lecteur externe", color = Red500, fontWeight = FontWeight.Bold)
+                    Text("Lecteur externe", color = Red400, fontWeight = FontWeight.Bold)
                 }
             }
             IconButton(onClick = onDismiss) {
