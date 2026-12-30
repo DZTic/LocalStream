@@ -18,6 +18,8 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -60,6 +62,25 @@ class SettingsViewModelTest {
         runCurrent()
         assertEquals(false, viewModel.uiState.value.isLoadingCredentials)
         assertEquals("stored-key", viewModel.uiState.value.tmdbApiKey)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `setAutoPlayNext met à jour le réglage de lecture automatique`() = runTest(testDispatcher) {
+        val settingsRepo = object : SettingsRepository() {
+            private val state = MutableStateFlow(true)
+            override val autoPlayNext: Flow<Boolean> = state
+            override suspend fun saveAutoPlayNext(enabled: Boolean) { state.value = enabled }
+        }
+        val viewModel = SettingsViewModel(AppContainer(overrideSettingsRepository = settingsRepo))
+        val collectJob = launch { viewModel.uiState.collect() }
+        advanceUntilIdle()
+        assertEquals(true, viewModel.uiState.value.isAutoPlayNextEnabled)
+
+        viewModel.setAutoPlayNext(false)
+        advanceUntilIdle()
+
+        assertEquals(false, viewModel.uiState.value.isAutoPlayNextEnabled)
         collectJob.cancel()
     }
 

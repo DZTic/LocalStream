@@ -37,6 +37,7 @@ data class SettingsUiState(
     val playerMode: String = "internal",
     val selectedExternalPlayer: String = "",
     val installedPlayers: List<ExternalPlayerInfo> = emptyList(),
+    val isAutoPlayNextEnabled: Boolean = true,
 )
 
 @Suppress("TooManyFunctions", "UNCHECKED_CAST")
@@ -61,6 +62,7 @@ class SettingsViewModel(
             isLoggingInOsFlow,
             osLoginStatusFlow,
             installedPlayersFlow,
+            container.settingsRepository.autoPlayNext,
         )
     ) { args: Array<Any?> ->
         val mode = args[0] as String
@@ -71,6 +73,7 @@ class SettingsViewModel(
         val loggingOs = args[5] as Boolean
         val osStatus = args[6] as String
         val installed = args[7] as List<ExternalPlayerInfo>
+        val autoPlayNext = args[8] as Boolean
 
         val tmdbKey = container.settingsRepository.getTmdbApiKey()
         val osKey = container.settingsRepository.getOpenSubtitlesApiKey()
@@ -94,6 +97,7 @@ class SettingsViewModel(
             playerMode = mode,
             selectedExternalPlayer = extPlayer,
             installedPlayers = installed,
+            isAutoPlayNextEnabled = autoPlayNext,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -154,6 +158,12 @@ class SettingsViewModel(
     fun setPlayerMode(mode: String) {
         viewModelScope.launch {
             container.settingsRepository.setPlayerMode(mode)
+        }
+    }
+
+    fun setAutoPlayNext(enabled: Boolean) {
+        viewModelScope.launch {
+            container.settingsRepository.saveAutoPlayNext(enabled)
         }
     }
 

@@ -35,13 +35,15 @@ import kotlinx.coroutines.delay
 @Composable
 fun NextEpisodeOverlay(
     nextVideo: VideoItem,
+    isAutoPlayEnabled: Boolean,
     onPlayNext: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var countdown by remember { mutableIntStateOf(5) }
 
-    LaunchedEffect(nextVideo) {
+    LaunchedEffect(nextVideo, isAutoPlayEnabled) {
+        if (!isAutoPlayEnabled) return@LaunchedEffect
         countdown = 5
         while (countdown > 0) {
             delay(1000L)
@@ -50,13 +52,21 @@ fun NextEpisodeOverlay(
         onPlayNext()
     }
 
+    val isEpisode = nextVideo.episode != null || !nextVideo.seriesName.isNullOrEmpty()
+    val label = if (isEpisode) "Épisode suivant" else "Film suivant"
+
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Zinc900),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("Épisode suivant dans $countdown s", color = Red600, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = if (isAutoPlayEnabled) "$label dans $countdown s" else label,
+                color = Red600,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = nextVideo.cleanTitle ?: nextVideo.name,
@@ -75,7 +85,7 @@ fun NextEpisodeOverlay(
                     onClick = onDismiss,
                     colors = ButtonDefaults.buttonColors(containerColor = Zinc800),
                 ) {
-                    Text("Fermer", color = White)
+                    Text("Annuler", color = White)
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(

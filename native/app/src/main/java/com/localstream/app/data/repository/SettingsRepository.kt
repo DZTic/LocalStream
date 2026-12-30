@@ -86,6 +86,9 @@ open class SettingsRepository(
     open suspend fun saveExternalPlayerPackage(pkg: String) { dataStore?.saveExternalPlayerPackage(pkg) }
     open suspend fun setSelectedExternalPlayer(pkg: String) { saveExternalPlayerPackage(pkg) }
 
+    open val autoPlayNext: Flow<Boolean> get() = dataStore?.autoPlayNext ?: flowOf(true)
+    open suspend fun saveAutoPlayNext(enabled: Boolean) { dataStore?.saveAutoPlayNext(enabled) }
+
     open val whitelistedVideos: Flow<Set<String>> get() = dataStore?.whitelistedVideos ?: flowOf(emptySet())
     open suspend fun saveWhitelistedVideos(whitelist: Set<String>) {
         dataStore?.saveWhitelistedVideos(whitelist)

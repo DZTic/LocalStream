@@ -26,6 +26,7 @@
     <string name="settings_player_mode_external">Lecteur Externe</string>
     <string name="settings_player_choose_app">Choisir une application</string>
     <string name="settings_player_external_app_label">Application de lecture</string>
+    <string name="settings_player_autoplay_next">"Lancer automatiquement l'épisode suivant"</string>
     <string name="settings_system_apps_settings">"Réglages système de l'application"</string>
     <string name="settings_status_connected">Connecté</string>
     <string name="settings_status_not_connected">Non connecté</string>
