@@ -298,7 +298,7 @@ class MediaStoreScanner(
         val dirsToScan = customDirectories.ifEmpty { defaultDirsToScan() }
         return dirsToScan.asSequence().filter { it.isDirectory }.flatMap { dir ->
             dir.walkTopDown().maxDepth(MAX_SCAN_DEPTH)
-                .filter { it.isFile && it.extension.lowercase() in VIDEO_EXTENSIONS }
+                .filter { it.isFile && it.extension.lowercase() in VideoNameParser.VIDEO_EXTENSIONS }
                 .map { file ->
                     val seriesInfo = VideoNameParser.parseSeriesInfo(file.name, file.absolutePath)
                     val extractedYear = TitleCleaner.extractYear(file.name)
@@ -355,7 +355,6 @@ class MediaStoreScanner(
         private const val MEDIA_TYPE_SUBTITLE = 5
         private const val VIDEO_SELECTION =
             "${MediaStore.Video.Media.SIZE} > 0 AND (${MediaStore.Video.Media.DURATION} IS NULL OR ${MediaStore.Video.Media.DURATION} > $MIN_VIDEO_DURATION_MS)"
-        private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "avi", "mov")
         private val SUBTITLE_EXTENSIONS = setOf("srt", "vtt", "ass", "ssa")
     }
 }

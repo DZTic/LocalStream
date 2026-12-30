@@ -45,7 +45,7 @@ object Formatters {
 
     private val suspectPaths = listOf(
         "/dcim/", "/camera/", "/whatsapp", "/snapchat/", "/instagram/",
-        "/telegram/", "/signal/", "/viber/", "/messenger/", "/tiktok",
+        "/signal/", "/viber/", "/messenger/", "/tiktok",
         "/recordings/", "/screenrecord", "/screen_record", "/voicememos/",
         "/screen record", "/facebook/", "/twitter/", "/reddit/", "/discord/", "/bereal/",
         "/snaptik", "/capcut", "/inshot", "/gopro", "/insta360", "/dji",
@@ -61,10 +61,10 @@ object Formatters {
         Regex("^dji_\\d{4}", RegexOption.IGNORE_CASE),
         Regex("^whatsapp.*(video|vidéo|audio)", RegexOption.IGNORE_CASE),
         Regex("^snapchat-\\d+"),
-        Regex("^\\d+\\.(mp4|mkv|avi|mov|webm)$", RegexOption.IGNORE_CASE),
+        // Horodatage ou identifiant de messagerie. « 300.mkv », « 1917.mp4 » ou « 01.mkv » sont de vrais titres.
+        Regex("^\\d{5,}\\.\\w+$"),
         Regex("^\\d{4}[-_.\\s]\\d{2}[-_.\\s]\\d{2}[\\s_-]\\d{2}[.:_]\\d{2}"),
         Regex("^screen.?record", RegexOption.IGNORE_CASE),
-        Regex("^\\d{14}\\.(mp4|avi|mkv)$", RegexOption.IGNORE_CASE),
         // Appareil photo, messageries et réseaux sociaux, une fois le fichier déplacé (Download, Movies…).
         Regex("^(vid|video|pxl|signal)[-_ ]?\\d{4}-?\\d{2}-?\\d{2}"),
         Regex("^(received|lv|inshot|fb_vid)_\\d+"),
@@ -76,6 +76,9 @@ object Formatters {
 
     /** En dessous de cette durée, une vidéo sans indice de film ou de série est un clip personnel. */
     const val PERSONAL_CLIP_MAX_DURATION_SEC = 15 * 60L
+
+    /** Telegram sert aussi à recevoir des films : au-delà de cette durée, la vidéo est affichée. */
+    private const val TELEGRAM_FILM_MIN_DURATION_SEC = 20 * 60L
 
     /** Indices d'un vrai épisode ou d'une release, qui peuvent être courts. */
     private val episodeOrReleaseRegex = Regex(
@@ -134,7 +137,12 @@ object Formatters {
 
         val n = name.lowercase()
         val hasPersonalName = mayMatchPersonalPattern(n) && personalPatterns.any { it.containsMatchIn(n) }
-        val isShort = durationSec in 1 until PERSONAL_CLIP_MAX_DURATION_SEC
+        val minDurationSec = if (path.contains("/telegram/", ignoreCase = true)) {
+            TELEGRAM_FILM_MIN_DURATION_SEC
+        } else {
+            PERSONAL_CLIP_MAX_DURATION_SEC
+        }
+        val isShort = durationSec in 1 until minDurationSec
         return hasPersonalName || (isShort && !looksLikeEpisodeOrRelease(n, path))
     }
 

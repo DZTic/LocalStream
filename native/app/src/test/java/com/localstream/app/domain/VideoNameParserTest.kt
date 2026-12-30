@@ -86,7 +86,7 @@ class VideoNameParserTest {
 
     @Test
     fun regexes_matchSupportedExtensions() {
-        for (f in listOf("a.mp4", "b.MKV", "c.webm", "d.avi", "e.mov")) {
+        for (f in listOf("a.mp4", "b.MKV", "c.webm", "d.avi", "e.mov", "f.ts", "g.M4V", "h.mpg", "i.3gp")) {
             assertTrue(VideoNameParser.VIDEO_EXT_REGEX.containsMatchIn(f))
         }
         assertFalse(VideoNameParser.VIDEO_EXT_REGEX.containsMatchIn("a.txt"))

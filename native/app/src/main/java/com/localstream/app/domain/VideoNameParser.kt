@@ -4,7 +4,9 @@ import com.localstream.app.domain.model.SeriesInfo
 import com.localstream.app.domain.model.SubtitleEntry
 
 object VideoNameParser {
-    val VIDEO_EXT_REGEX = Regex("\\.(mp4|mkv|webm|avi|mov)$", RegexOption.IGNORE_CASE)
+    /** Conteneurs lus par ExoPlayer. */
+    val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "ts", "mpg", "mpeg", "3gp", "flv")
+    val VIDEO_EXT_REGEX = Regex("\\.(${VIDEO_EXTENSIONS.joinToString("|")})$", RegexOption.IGNORE_CASE)
     val SUBTITLE_EXT_REGEX = Regex("\\.(srt|vtt|ass|ssa)$", RegexOption.IGNORE_CASE)
 
     private val LANG_SUFFIX_REGEX = Regex(
