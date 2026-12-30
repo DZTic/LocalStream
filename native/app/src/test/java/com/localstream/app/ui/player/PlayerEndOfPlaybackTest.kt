@@ -9,7 +9,6 @@ import com.localstream.app.di.AppContainer
 import com.localstream.app.di.NoOpPlaybackStateDao
 import com.localstream.app.di.NoOpWatchedItemDao
 import com.localstream.app.domain.model.MovieCollection
-import com.localstream.app.domain.model.SubtitleEntry
 import com.localstream.app.domain.model.VideoItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -221,7 +220,6 @@ class PlayerEndOfPlaybackTest {
         private val grouped: List<VideoItem>,
     ) : MediaScanner {
         override fun scanVideoFiles(): List<VideoItem> = raw
-        override fun scanSubtitleFiles(): List<SubtitleEntry> = emptyList()
         override fun scanAndGroup(
             whitelistedVideos: Set<String>,
             movieCollections: Map<String, MovieCollection>,

@@ -1,12 +1,14 @@
 package com.localstream.app.ui.player
 
 import java.net.URLDecoder
+import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.localstream.app.data.db.entity.PlaybackStateEntity
 import com.localstream.app.di.AppContainer
+import com.localstream.app.domain.VideoNameParser
 import com.localstream.app.domain.model.VideoItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class AspectRatioMode(val label: String) {
     FIT("Fit"),
@@ -216,6 +219,7 @@ class PlayerViewModel(
             }
             val episodes = parentGroup?.episodes.orEmpty()
             val hasResume = pos > 10_000L
+            val subtitles = loadLocalSubtitles(targetVideo)
 
             _uiState.update {
                 it.copy(
@@ -223,6 +227,8 @@ class PlayerViewModel(
                     positionMs = pos,
                     durationMs = if (targetDur > 0L) targetDur else it.durationMs,
                     currentVideo = targetVideo,
+                    subtitleTracks = subtitles,
+                    selectedSubtitleTrackId = subtitles.firstOrNull { sub -> sub.isSelected }?.id,
                     availableEpisodes = episodes,
                     showResumeBanner = hasResume,
                     resumePositionMs = pos,
@@ -233,6 +239,33 @@ class PlayerViewModel(
             resolveNextVideo(targetVideo, allGrouped)
         }
     }
+
+    /**
+     * Sous-titres placés à côté de la vidéo. Celui sans indication de langue, ou dans la langue de
+     * l'appareil, est activé d'office ; les autres sont seulement proposés dans la liste.
+     */
+    private suspend fun loadLocalSubtitles(video: VideoItem): List<SubtitleTrackUiState> =
+        withContext(container.ioDispatcher) {
+            val suffixes = container.videoRepository.findSubtitles(video)
+                .associateWith { VideoNameParser.subtitleSuffix(it.name, video.name).orEmpty() }
+            val deviceLanguage = Locale.getDefault().language
+            // Le suffixe le plus court : « fr » plutôt que « fr.forced ».
+            val preferred = suffixes.filterValues { it.isEmpty() || it.startsWith(deviceLanguage) }
+                .minWithOrNull(compareBy({ it.value.isEmpty() }, { it.value.length }))?.key
+
+            suffixes.mapNotNull { (subtitle, suffix) ->
+                container.subtitleImporter.importFile(subtitle.uri, subtitle.name)?.let { uri ->
+                    SubtitleTrackUiState(
+                        id = "local_${subtitle.name}",
+                        label = subtitle.name,
+                        language = suffix.substringBefore('.').takeIf { it.length in 2..3 },
+                        isSelected = subtitle == preferred,
+                        isExternal = true,
+                        uriString = uri,
+                    )
+                }
+            }
+        }
 
     private fun resolveTargetVideo(
         rawName: String,
@@ -673,6 +706,7 @@ class PlayerViewModel(
             }
             val episodes = parentGroup?.episodes.orEmpty()
             val hasResume = pos > 10_000L
+            val subtitles = loadLocalSubtitles(video)
 
             _uiState.update {
                 it.copy(
@@ -683,8 +717,9 @@ class PlayerViewModel(
                     availableEpisodes = episodes,
                     showResumeBanner = hasResume,
                     resumePositionMs = pos,
-                    subtitleTracks = emptyList(),
-                    selectedSubtitleTrackId = null,
+                    subtitleTracks = subtitles,
+                    selectedSubtitleTrackId = subtitles.firstOrNull { sub -> sub.isSelected }?.id,
+                    subtitleOffsetMs = 0L,
                 )
             }
             restartResumeBannerCountdown()

@@ -1,9 +1,11 @@
 package com.localstream.app.di
 
 import android.content.Context
+import android.net.Uri
 import com.localstream.app.data.db.AppDatabase
 import com.localstream.app.data.local.EncryptedPreferencesManager
 import com.localstream.app.data.local.SubtitleCache
+import com.localstream.app.data.local.SubtitleImporter
 import com.localstream.app.data.local.UserPreferencesDataStore
 import com.localstream.app.data.remote.opensubtitles.OpenSubtitlesApi
 import com.localstream.app.data.remote.opensubtitles.OpenSubtitlesInterceptor
@@ -18,6 +20,7 @@ import com.localstream.app.data.repository.WatchStateRepository
 import com.localstream.app.data.scanner.MediaStoreScanner
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +47,7 @@ open class AppContainer(
     overridePlaylistRepository: PlaylistRepository? = null,
     overrideOpenSubtitlesRepository: OpenSubtitlesRepository? = null,
     overrideApplicationScope: CoroutineScope? = null,
+    overrideSubtitleImporter: SubtitleImporter? = null,
 ) {
 
     private val appContext: Context? = context?.applicationContext
@@ -142,11 +146,20 @@ open class AppContainer(
         overridePlaylistRepository ?: PlaylistRepository(database?.playlistDao() ?: NoOpPlaylistDao())
     }
 
+    private val subtitleCache by lazy { SubtitleCache(appContext?.cacheDir ?: File("/tmp")) }
+
+    val subtitleImporter: SubtitleImporter by lazy {
+        overrideSubtitleImporter ?: SubtitleImporter(subtitleCache) { uri -> appContext?.contentResolver?.openInputStream(Uri.parse(uri)) }
+    }
+
+    /** Lectures bloquantes des ViewModels ; immédiates dans les tests, sans contexte Android. */
+    val ioDispatcher: CoroutineDispatcher = if (context == null) Dispatchers.Unconfined else Dispatchers.IO
+
     open val openSubtitlesRepository: OpenSubtitlesRepository by lazy {
         overrideOpenSubtitlesRepository ?: OpenSubtitlesRepository(
             api = openSubtitlesApi,
             settingsRepository = settingsRepository,
-            subtitleCache = SubtitleCache(appContext?.cacheDir ?: File("/tmp")),
+            subtitleCache = subtitleCache,
         )
     }
 }

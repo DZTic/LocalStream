@@ -3,7 +3,7 @@ package com.localstream.app.data.local
 import java.io.File
 
 /**
- * Cache disque des sous-titres téléchargés : `cacheDir/subtitles/{file_id}.srt`.
+ * Cache disque des sous-titres téléchargés ou copiés : `cacheDir/subtitles/{file_id}.srt`.
  *
  * Nettoyage LRU : au-delà de [MAX_SIZE_BYTES] (50 Mo), les fichiers les moins
  * récemment utilisés sont supprimés en premier.
@@ -20,10 +20,10 @@ class SubtitleCache(
         return if (file.isFile) file else null
     }
 
-    /** Écrit le .srt sur disque puis déclenche le nettoyage LRU. */
-    fun store(fileId: String, bytes: ByteArray): File {
+    /** Écrit le sous-titre sur disque puis déclenche le nettoyage LRU. */
+    fun store(fileId: String, bytes: ByteArray, extension: String = DEFAULT_EXTENSION): File {
         val dir = subtitlesDir.apply { mkdirs() }
-        val file = File(dir, fileName(fileId))
+        val file = File(dir, fileName(fileId, extension))
         file.writeBytes(bytes)
         file.setLastModified(System.currentTimeMillis())
         evictIfNeeded()
@@ -45,10 +45,11 @@ class SubtitleCache(
         }
     }
 
-    private fun fileName(fileId: String) = "$fileId.srt"
+    private fun fileName(fileId: String, extension: String = DEFAULT_EXTENSION) = "$fileId.$extension"
 
     companion object {
         const val SUBTITLES_DIR = "subtitles"
+        private const val DEFAULT_EXTENSION = "srt"
         const val MAX_SIZE_BYTES = 50L * 1024 * 1024 // 50 Mo
     }
 }

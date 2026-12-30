@@ -18,7 +18,6 @@ import com.localstream.app.data.repository.WatchStateRepository
 import com.localstream.app.data.scanner.MediaScanner
 import com.localstream.app.di.AppContainer
 import com.localstream.app.domain.model.MovieCollection
-import com.localstream.app.domain.model.SubtitleEntry
 import com.localstream.app.domain.model.VideoItem
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -94,7 +93,6 @@ class HistoryViewModelTest {
 
         val scanner = object : MediaScanner {
             override fun scanVideoFiles(): List<VideoItem> = listOf(episode1, episode2, movie)
-            override fun scanSubtitleFiles(): List<SubtitleEntry> = emptyList()
             override fun scanAndGroup(
                 whitelistedVideos: Set<String>,
                 movieCollections: Map<String, MovieCollection>,
@@ -178,7 +176,6 @@ class HistoryViewModelTest {
 
         val scanner = object : MediaScanner {
             override fun scanVideoFiles(): List<VideoItem> = listOf(movie1, movie2)
-            override fun scanSubtitleFiles(): List<SubtitleEntry> = emptyList()
             override fun scanAndGroup(
                 whitelistedVideos: Set<String>,
                 movieCollections: Map<String, MovieCollection>,
@@ -237,7 +234,6 @@ class HistoryViewModelTest {
         )
         val scanner = object : MediaScanner {
             override fun scanVideoFiles(): List<VideoItem> = listOf(onDisk)
-            override fun scanSubtitleFiles(): List<SubtitleEntry> = emptyList()
             override fun scanAndGroup(
                 whitelistedVideos: Set<String>,
                 movieCollections: Map<String, MovieCollection>,
@@ -279,7 +275,6 @@ class HistoryViewModelTest {
         )
         val scanner = object : MediaScanner {
             override fun scanVideoFiles(): List<VideoItem> = listOf(ep1, ep2)
-            override fun scanSubtitleFiles(): List<SubtitleEntry> = emptyList()
             override fun scanAndGroup(
                 whitelistedVideos: Set<String>,
                 movieCollections: Map<String, MovieCollection>,
@@ -321,7 +316,6 @@ class HistoryViewModelTest {
 
     private class FakeScanner : MediaScanner {
         override fun scanVideoFiles(): List<VideoItem> = emptyList()
-        override fun scanSubtitleFiles(): List<SubtitleEntry> = emptyList()
         override fun scanAndGroup(
             whitelistedVideos: Set<String>,
             movieCollections: Map<String, MovieCollection>,

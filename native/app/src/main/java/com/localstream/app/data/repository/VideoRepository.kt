@@ -6,6 +6,7 @@ import com.localstream.app.domain.VideoFilterSorter
 import com.localstream.app.domain.VideoGrouper
 import com.localstream.app.domain.model.FilterSortOptions
 import com.localstream.app.domain.model.MovieCollection
+import com.localstream.app.domain.model.SubtitleEntry
 import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.domain.model.VisibilityRules
 import kotlinx.coroutines.flow.Flow
@@ -21,7 +22,7 @@ class VideoRepository(
     private var rawVideos: List<VideoItem> = emptyList()
     private var groupedVideos: List<VideoItem> = emptyList()
 
-    /** Paramètres du dernier regroupement, réutilisés quand les sous-titres sont associés. */
+    /** Paramètres du dernier regroupement, réutilisés quand les choix de l'utilisateur changent. */
     private var lastCollections: Map<String, MovieCollection> = emptyMap()
     private var lastReleaseDates: Map<String, String> = emptyMap()
 
@@ -43,9 +44,6 @@ class VideoRepository(
             return if (rules == this.rules) groupedVideos else regroup(lastCollections, lastReleaseDates, rules)
         }
         this.rules = rules
-        if (forceRefresh) {
-            mediaScanner.clearSubtitleCache()
-        }
         // Keep the committed catalogue intact until the scan succeeds. Only the
         // first visible batch is previewed, avoiding repeated grouping of all pages.
         var previewPublished = groupedVideos.isNotEmpty() || onInitialContent == null
@@ -77,26 +75,8 @@ class VideoRepository(
         return current != rawVideos.associate { it.path to it.size }
     }
 
-    /**
-     * Associe les sous-titres locaux au catalogue déjà publié. La requête MediaStore.Files
-     * coûte ~40 ms : elle est faite après la publication, hors du chemin critique du démarrage.
-     * Retourne le catalogue regroupé mis à jour, ou null si aucun sous-titre n'a été associé.
-     */
-    @Synchronized
-    fun attachSubtitles(): List<VideoItem>? {
-        val scanned = rawVideos
-        val matched = mediaScanner.matchSubtitles(scanned)
-        if (matched == scanned) return null
-        rawVideos = matched
-        groupedVideos = VideoGrouper.groupVideos(
-            videos = matched.withoutHidden(),
-            movieCollections = lastCollections,
-            releaseDates = lastReleaseDates,
-            whitelistedVideos = rules.included,
-        )
-        _videosFlow.value = groupedVideos
-        return groupedVideos
-    }
+    /** Sous-titres locaux de [video], cherchés à l'ouverture du lecteur (requête bloquante). */
+    fun findSubtitles(video: VideoItem): List<SubtitleEntry> = mediaScanner.findSubtitles(video)
 
     private fun rememberGrouping(
         movieCollections: Map<String, MovieCollection>,

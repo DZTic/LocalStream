@@ -21,7 +21,6 @@ import com.localstream.app.data.scanner.MediaScanner
 import com.localstream.app.domain.model.MovieCollection
 import com.localstream.app.domain.model.ResolutionFilter
 import com.localstream.app.domain.model.SortBy
-import com.localstream.app.domain.model.SubtitleEntry
 import com.localstream.app.domain.model.VideoItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
@@ -481,7 +480,6 @@ class LibraryViewModelTest {
         private val groupedVideos: List<VideoItem>,
     ) : MediaScanner {
         override fun scanVideoFiles(): List<VideoItem> = rawVideos
-        override fun scanSubtitleFiles(): List<SubtitleEntry> = emptyList()
         override fun scanAndGroup(
             whitelistedVideos: Set<String>,
             movieCollections: Map<String, MovieCollection>,

@@ -173,9 +173,6 @@ class LibraryViewModel(
                     }
                 }
 
-                // Sous-titres locaux : requête MediaStore.Files hors du chemin critique.
-                withContext(ioDispatcher) { videoRepository.attachSubtitles() }?.let { publishVideos(it) }
-
                 if (hasKey) startEnrichment()
             } finally {
                 _uiState.update { it.copy(isScanning = false, isRefreshing = false, hasScanned = true) }

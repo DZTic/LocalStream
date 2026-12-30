@@ -1,7 +1,6 @@
 package com.localstream.app.domain
 
 import com.localstream.app.domain.model.SeriesInfo
-import com.localstream.app.domain.model.SubtitleEntry
 
 object VideoNameParser {
     /** Conteneurs lus par ExoPlayer. */
@@ -9,10 +8,8 @@ object VideoNameParser {
     val VIDEO_EXT_REGEX = Regex("\\.(${VIDEO_EXTENSIONS.joinToString("|")})$", RegexOption.IGNORE_CASE)
     val SUBTITLE_EXT_REGEX = Regex("\\.(srt|vtt|ass|ssa)$", RegexOption.IGNORE_CASE)
 
-    private val LANG_SUFFIX_REGEX = Regex(
-        "\\.(fr|en|es|de|it|pt|nl|pl|ru|ja|zh|ko|ar|he|tr|sv|da|fi|nb|uk|cs|sk|hu|ro|hr|sr|bg|el|vi|th|hi|id|ms|fa)$",
-        RegexOption.IGNORE_CASE
-    )
+    /** Suffixes entre le nom de la vidéo et l'extension : « .fr », « .fr.forced »… */
+    private val SUBTITLE_SUFFIX_REGEX = Regex("(\\.[a-z][a-z_-]*)*")
 
     val SEASON_EPISODE_REGEX = Regex("[sS](\\d+)(\\s*)[eE](\\d+)|(\\d+)(\\s*)x(\\d+)")
     private val SEASON_FOLDER_REGEX = Regex("Saison\\s*(\\d+)|Season\\s*(\\d+)|S(\\d+)", RegexOption.IGNORE_CASE)
@@ -23,9 +20,6 @@ object VideoNameParser {
 
     fun videoBaseName(fileName: String): String =
         fileName.replace(EXTENSION_DOT_WORD_REGEX, "").lowercase()
-
-    fun subtitleBaseName(fileName: String): String =
-        fileName.replace(EXTENSION_DOT_WORD_REGEX, "").replace(LANG_SUFFIX_REGEX, "").lowercase()
 
     fun parentFolder(relativePath: String): String {
         val normalized = relativePath.replace('\\', '/').trimEnd('/')
@@ -70,23 +64,17 @@ object VideoNameParser {
         return SeriesInfo()
     }
 
-    fun buildSubtitleIndex(subtitles: List<SubtitleEntry>): Map<String, SubtitleEntry> {
-        val index = mutableMapOf<String, SubtitleEntry>()
-        for (sub in subtitles) {
-            if (!SUBTITLE_EXT_REGEX.containsMatchIn(sub.name)) continue
-            val key = "${sub.folder}/${subtitleBaseName(sub.name)}"
-            index[key] = sub
-        }
-        return index
-    }
-
-    fun matchSubtitle(
-        index: Map<String, SubtitleEntry>,
-        videoName: String,
-        videoFolder: String
-    ): SubtitleEntry? {
-        val key = "$videoFolder/${videoBaseName(videoName)}"
-        return index[key]
+    /**
+     * Suffixe de langue d'un sous-titre portant le même nom que la vidéo : « fr » pour
+     * `Film.fr.srt`, vide pour `Film.srt`, null si le fichier ne correspond pas à la vidéo.
+     */
+    fun subtitleSuffix(subtitleName: String, videoName: String): String? {
+        if (!SUBTITLE_EXT_REGEX.containsMatchIn(subtitleName)) return null
+        val videoBase = videoBaseName(videoName)
+        return videoBaseName(subtitleName)
+            .takeIf { it.startsWith(videoBase) }
+            ?.removePrefix(videoBase)
+            ?.takeIf(SUBTITLE_SUFFIX_REGEX::matches)
+            ?.removePrefix(".")
     }
 }
-

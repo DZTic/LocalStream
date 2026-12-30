@@ -13,7 +13,6 @@ data class VideoItem(
     /** Durée en secondes. 0 si inconnue (compatibilité rétrograde). */
     val duration: Long = 0L,
     val nativeUri: String? = null,
-    val subtitleNativePath: String? = null,
     val subtitleUrl: String? = null,
     val seriesName: String? = null,
     val season: Int? = null,
