@@ -11,9 +11,11 @@ import com.localstream.app.domain.model.VideoItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -84,6 +86,8 @@ data class PlayerUiState(
     val gestureFeedback: GestureFeedback? = null,
     val nextVideo: VideoItem? = null,
     val isEnded: Boolean = false,
+    val isNextVideoPromptDismissed: Boolean = false,
+    val isAutoPlayNextEnabled: Boolean = true,
     val playerMode: String = "internal",
     val selectedExternalPlayer: String = "",
     val initialPositionMs: Long = 0L,
@@ -101,7 +105,11 @@ data class PlayerUiState(
     val showResumeBanner: Boolean = false,
     val resumePositionMs: Long = 0L,
     val isOnlineSubtitlesSheetVisible: Boolean = false,
-)
+) {
+    /** Proposition de la vidéo suivante, affichée en fin de lecture tant qu'elle n'est pas annulée. */
+    val isNextVideoPromptVisible: Boolean
+        get() = isEnded && nextVideo != null && !isNextVideoPromptDismissed
+}
 
 @Suppress("TooManyFunctions", "LongMethod", "LargeClass")
 class PlayerViewModel(
@@ -122,6 +130,11 @@ class PlayerViewModel(
     )
 
     private val savePositionChannel = Channel<SavePositionRequest>(Channel.CONFLATED)
+
+    private val sleepTimerExpiredChannel = Channel<Unit>(Channel.CONFLATED)
+
+    /** Émis à la fin de la minuterie de veille : l'écran du lecteur doit mettre ExoPlayer en pause. */
+    val sleepTimerExpired: Flow<Unit> = sleepTimerExpiredChannel.receiveAsFlow()
 
     private var hasMarkedWatchedThisSession = false
 
@@ -150,6 +163,11 @@ class PlayerViewModel(
         viewModelScope.launch {
             container.settingsRepository.observeExternalPlayer.collect { extPlayer ->
                 _uiState.update { it.copy(selectedExternalPlayer = extPlayer) }
+            }
+        }
+        viewModelScope.launch {
+            container.settingsRepository.autoPlayNext.collect { enabled ->
+                _uiState.update { it.copy(isAutoPlayNextEnabled = enabled) }
             }
         }
         loadVideoDetails()
@@ -212,7 +230,7 @@ class PlayerViewModel(
             }
             restartResumeBannerCountdown()
 
-            resolveNextVideo(targetVideo, allGrouped, allRaw)
+            resolveNextVideo(targetVideo, allGrouped)
         }
     }
 
@@ -245,27 +263,19 @@ class PlayerViewModel(
         }
     }
 
-    private fun resolveNextVideo(
-        video: VideoItem,
-        allGrouped: List<VideoItem>,
-        allRaw: List<VideoItem>,
-    ) {
+    /**
+     * La suite se limite au groupe de la vidéo (épisodes d'une série, films d'une saga). Hors groupe,
+     * rien n'est proposé : le scan brut contient aussi les vidéos personnelles masquées ailleurs.
+     */
+    private fun resolveNextVideo(video: VideoItem, allGrouped: List<VideoItem>) {
         val parentGroup = allGrouped.find { group ->
             (video.seriesName != null && group.name == video.seriesName) ||
                 group.episodes?.any { it.name == video.name } == true
         }
         val episodes = parentGroup?.episodes.orEmpty()
         val currentIndex = episodes.indexOfFirst { it.name == video.name }
-        if (currentIndex >= 0 && currentIndex < episodes.size - 1) {
-            val nextVid = episodes[currentIndex + 1]
-            _uiState.update { it.copy(nextVideo = nextVid) }
-            return
-        }
-        val indexInRaw = allRaw.indexOfFirst { it.name == video.name }
-        if (indexInRaw >= 0 && indexInRaw < allRaw.size - 1) {
-            val nextVid = allRaw[indexInRaw + 1]
-            _uiState.update { it.copy(nextVideo = nextVid) }
-        }
+        val nextVid = if (currentIndex >= 0) episodes.getOrNull(currentIndex + 1) else null
+        _uiState.update { it.copy(nextVideo = nextVid) }
     }
 
     fun setBuffering(isBuffering: Boolean) {
@@ -346,6 +356,17 @@ class PlayerViewModel(
                 )
             }
         }
+    }
+
+    /** La lecture repart après la fin (retour en arrière) : la proposition de suite n'a plus lieu d'être. */
+    fun onPlaybackLeftEnd() {
+        _uiState.update {
+            if (it.isEnded) it.copy(isEnded = false, isNextVideoPromptDismissed = false) else it
+        }
+    }
+
+    fun dismissNextVideoPrompt() {
+        _uiState.update { it.copy(isNextVideoPromptDismissed = true) }
     }
 
     fun toggleControlsVisibility() {
@@ -610,7 +631,7 @@ class PlayerViewModel(
     @Suppress("CyclomaticComplexMethod")
     private fun videoNameFlowOrLoad(newName: String) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isEnded = false) }
+            _uiState.update { it.copy(isEnded = false, isNextVideoPromptDismissed = false) }
             var allRaw = container.videoRepository.getRawVideos()
             var allGrouped = container.videoRepository.getGroupedVideos()
 
@@ -668,7 +689,7 @@ class PlayerViewModel(
             }
             restartResumeBannerCountdown()
 
-            resolveNextVideo(video, allGrouped, allRaw)
+            resolveNextVideo(video, allGrouped)
         }
     }
 
@@ -723,7 +744,12 @@ class PlayerViewModel(
                 remaining--
                 _uiState.update { it.copy(sleepTimerRemainingSeconds = remaining) }
             }
-            _uiState.update { it.copy(isPlaying = false, sleepTimerRemainingSeconds = null) }
+            // isPlaying n'est pas modifié ici : il suit l'état réel d'ExoPlayer (onIsPlayingChanged).
+            // Si la vidéo est déjà finie, la suite ne doit pas démarrer après la mise en veille.
+            _uiState.update {
+                it.copy(sleepTimerRemainingSeconds = null, isNextVideoPromptDismissed = it.isEnded)
+            }
+            sleepTimerExpiredChannel.trySend(Unit)
         }
     }
 

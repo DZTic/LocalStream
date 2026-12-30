@@ -68,6 +68,15 @@ class UserPreferencesDataStore(private val context: Context) {
         ds.edit { it[Keys.EXTERNAL_PLAYER_PACKAGE] = pkg }
     }
 
+    /** true (défaut) : en fin de lecture, l'épisode suivant démarre après un compte à rebours. */
+    val autoPlayNext: Flow<Boolean> = ds.data.map { prefs ->
+        prefs[Keys.AUTO_PLAY_NEXT] ?: true
+    }
+
+    suspend fun saveAutoPlayNext(enabled: Boolean) {
+        ds.edit { it[Keys.AUTO_PLAY_NEXT] = enabled }
+    }
+
     // -------- Marqueur import legacy --------
 
     val legacyImportDone: Flow<Boolean> = ds.data.map { prefs ->
@@ -94,6 +103,7 @@ class UserPreferencesDataStore(private val context: Context) {
         val FORCE_AVAILABLE_JSON = stringPreferencesKey("force_available_json")
         val VIDEO_PLAYER_MODE = stringPreferencesKey("video_player_mode")
         val EXTERNAL_PLAYER_PACKAGE = stringPreferencesKey("external_player_package")
+        val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next")
         val LEGACY_IMPORT_DONE = booleanPreferencesKey("legacy_import_done")
         val TMDB_BANNER_DISMISSED = booleanPreferencesKey("tmdb_banner_dismissed")
     }

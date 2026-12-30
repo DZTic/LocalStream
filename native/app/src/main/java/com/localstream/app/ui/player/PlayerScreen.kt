@@ -346,6 +346,20 @@ fun PlayerScreen(
         }
     }
 
+    LaunchedEffect(exoPlayer, activity) {
+        viewModel.sleepTimerExpired.collect {
+            exoPlayer.pause()
+            // Laisse l'écran s'éteindre après la mise en veille ; réactivé à la reprise ci-dessous.
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    LaunchedEffect(activity, uiState.isPlaying) {
+        if (uiState.isPlaying) {
+            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     var isPlayerReady by remember { mutableStateOf(false) }
     var currentTracksState by remember { mutableStateOf(Tracks.EMPTY) }
 
@@ -353,7 +367,10 @@ fun PlayerScreen(
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
-                    Player.STATE_BUFFERING -> viewModel.setBuffering(true)
+                    Player.STATE_BUFFERING -> {
+                        viewModel.setBuffering(true)
+                        viewModel.onPlaybackLeftEnd()
+                    }
                     Player.STATE_READY -> {
                         viewModel.setBuffering(false)
                         viewModel.setErrorMessage(null)
@@ -827,6 +844,10 @@ fun PlayerScreen(
                 if (exoPlayer.isPlaying) {
                     exoPlayer.pause()
                 } else {
+                    // play() est sans effet sur une vidéo terminée : on la relance du début.
+                    if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                        exoPlayer.seekTo(0L)
+                    }
                     exoPlayer.play()
                 }
             },
@@ -861,11 +882,13 @@ fun PlayerScreen(
             }
         }
 
-        if (uiState.isEnded && uiState.nextVideo != null) {
+        val nextVideo = uiState.nextVideo
+        if (uiState.isNextVideoPromptVisible && nextVideo != null) {
             NextEpisodeOverlay(
-                nextVideo = uiState.nextVideo!!,
+                nextVideo = nextVideo,
+                isAutoPlayEnabled = uiState.isAutoPlayNextEnabled,
                 onPlayNext = viewModel::playNextVideo,
-                onDismiss = onBack,
+                onDismiss = viewModel::dismissNextVideoPrompt,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(24.dp),
