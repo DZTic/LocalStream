@@ -8,8 +8,13 @@ import android.provider.Settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.localstream.app.R
 import com.localstream.app.data.remote.tmdb.TmdbAuthInterceptor
 import com.localstream.app.di.AppContainer
+import com.localstream.app.domain.ContentLanguage
+import com.localstream.app.ui.UiText
+import com.localstream.app.ui.toUiText
+import com.localstream.app.ui.uiText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,12 +32,13 @@ data class SettingsUiState(
     val isLoadingCredentials: Boolean = true,
     val tmdbApiKey: String = "",
     val isTestingTmdbKey: Boolean = false,
-    val tmdbTestResult: String? = null,
+    val tmdbTestResult: UiText? = null,
     val tmdbTestSuccess: Boolean? = null,
     val osApiKey: String = "",
     val osUsername: String = "",
     val osPassword: String = "",
-    val osLoginStatus: String = "Non connecté",
+    val osLoginStatus: UiText = uiText(R.string.settings_status_not_connected),
+    val isOsConnected: Boolean = false,
     val isLoggingInOs: Boolean = false,
     val playerMode: String = "internal",
     val selectedExternalPlayer: String = "",
@@ -46,10 +52,10 @@ class SettingsViewModel(
 ) : ViewModel() {
 
     private val isTestingTmdbFlow = MutableStateFlow(false)
-    private val tmdbTestResultFlow = MutableStateFlow<String?>(null)
+    private val tmdbTestResultFlow = MutableStateFlow<UiText?>(null)
     private val tmdbTestSuccessFlow = MutableStateFlow<Boolean?>(null)
     private val isLoggingInOsFlow = MutableStateFlow(false)
-    private val osLoginStatusFlow = MutableStateFlow("Non connecté")
+    private val osLoginStatusFlow = MutableStateFlow(uiText(R.string.settings_status_not_connected))
     private val installedPlayersFlow = MutableStateFlow<List<ExternalPlayerInfo>>(emptyList())
 
     val uiState: StateFlow<SettingsUiState> = combine(
@@ -68,10 +74,10 @@ class SettingsViewModel(
         val mode = args[0] as String
         val extPlayer = args[1] as String
         val testingTmdb = args[2] as Boolean
-        val tmdbRes = args[3] as String?
+        val tmdbRes = args[3] as UiText?
         val tmdbSuccess = args[4] as Boolean?
         val loggingOs = args[5] as Boolean
-        val osStatus = args[6] as String
+        val osStatus = args[6] as UiText
         val installed = args[7] as List<ExternalPlayerInfo>
         val autoPlayNext = args[8] as Boolean
 
@@ -81,7 +87,7 @@ class SettingsViewModel(
         val osPass = container.settingsRepository.getOpenSubtitlesPassword()
         val osToken = container.settingsRepository.getOpenSubtitlesToken()
 
-        val currentOsStatus = if (osToken.isNotBlank()) "Connecté" else osStatus
+        val currentOsStatus = if (osToken.isNotBlank()) uiText(R.string.settings_status_connected) else osStatus
 
         SettingsUiState(
             isLoadingCredentials = false,
@@ -93,6 +99,7 @@ class SettingsViewModel(
             osUsername = osUser,
             osPassword = osPass,
             osLoginStatus = currentOsStatus,
+            isOsConnected = osToken.isNotBlank(),
             isLoggingInOs = loggingOs,
             playerMode = mode,
             selectedExternalPlayer = extPlayer,
@@ -104,6 +111,20 @@ class SettingsViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = SettingsUiState(),
     )
+
+    val metadataLanguage: StateFlow<String> = container.settingsRepository.metadataLanguage
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ContentLanguage.SYSTEM)
+
+    val subtitleLanguage: StateFlow<String> = container.settingsRepository.subtitleLanguage
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ContentLanguage.SYSTEM)
+
+    fun setMetadataLanguage(tag: String) {
+        viewModelScope.launch { container.settingsRepository.saveMetadataLanguage(tag) }
+    }
+
+    fun setSubtitleLanguage(tag: String) {
+        viewModelScope.launch { container.settingsRepository.saveSubtitleLanguage(tag) }
+    }
 
     fun saveTmdbApiKey(key: String) {
         viewModelScope.launch {
@@ -120,11 +141,11 @@ class SettingsViewModel(
             try {
                 val result = container.tmdbRepository.testApiKey(apiKeyOverride)
                 if (result.isSuccess && result.getOrDefault(false)) {
-                    tmdbTestResultFlow.value = "Clé API valide !"
+                    tmdbTestResultFlow.value = uiText(R.string.settings_tmdb_key_valid)
                     tmdbTestSuccessFlow.value = true
                 } else {
-                    val error = result.exceptionOrNull()?.message ?: "Clé API TMDB invalide"
-                    tmdbTestResultFlow.value = error
+                    tmdbTestResultFlow.value =
+                        result.exceptionOrNull().toUiText(R.string.settings_tmdb_key_invalid)
                     tmdbTestSuccessFlow.value = false
                 }
             } finally {
@@ -144,12 +165,12 @@ class SettingsViewModel(
     fun loginOpenSubtitles() {
         viewModelScope.launch {
             isLoggingInOsFlow.value = true
-            osLoginStatusFlow.value = "Connexion..."
+            osLoginStatusFlow.value = uiText(R.string.settings_status_connecting)
             val result = container.openSubtitlesRepository.login()
             if (result.isSuccess) {
-                osLoginStatusFlow.value = "Connecté"
+                osLoginStatusFlow.value = uiText(R.string.settings_status_connected)
             } else {
-                osLoginStatusFlow.value = result.exceptionOrNull()?.message ?: "Échec de connexion"
+                osLoginStatusFlow.value = result.exceptionOrNull().toUiText(R.string.settings_login_failed)
             }
             isLoggingInOsFlow.value = false
         }

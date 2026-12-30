@@ -2,6 +2,7 @@ package com.localstream.app.data.repository
 
 import com.localstream.app.data.local.EncryptedPreferencesManager
 import com.localstream.app.data.local.UserPreferencesDataStore
+import com.localstream.app.domain.ContentLanguage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -102,6 +103,12 @@ open class SettingsRepository(
 
     open val autoPlayNext: Flow<Boolean> get() = dataStore?.autoPlayNext ?: flowOf(true)
     open suspend fun saveAutoPlayNext(enabled: Boolean) { dataStore?.saveAutoPlayNext(enabled) }
+
+    /** Langues choisies pour TMDB et OpenSubtitles ; vides pour suivre le téléphone. */
+    open val metadataLanguage: Flow<String> get() = dataStore?.metadataLanguage ?: flowOf(ContentLanguage.SYSTEM)
+    open suspend fun saveMetadataLanguage(tag: String) { dataStore?.saveMetadataLanguage(tag) }
+    open val subtitleLanguage: Flow<String> get() = dataStore?.subtitleLanguage ?: flowOf(ContentLanguage.SYSTEM)
+    open suspend fun saveSubtitleLanguage(tag: String) { dataStore?.saveSubtitleLanguage(tag) }
 
     open val whitelistedVideos: Flow<Set<String>> get() = dataStore?.whitelistedVideos ?: flowOf(emptySet())
     open suspend fun saveWhitelistedVideos(whitelist: Set<String>) {

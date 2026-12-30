@@ -4,6 +4,7 @@ import com.localstream.app.data.remote.tmdb.dto.TmdbCollectionDetailsDto
 import com.localstream.app.data.remote.tmdb.dto.TmdbMovieDetailsDto
 import com.localstream.app.data.remote.tmdb.dto.TmdbSearchResponse
 import com.localstream.app.data.remote.tmdb.dto.TmdbSeasonDetailsDto
+import com.localstream.app.data.remote.tmdb.dto.TmdbTvDetailsDto
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.GET
@@ -39,6 +40,14 @@ interface TmdbApi {
         @Query("language") language: String = DEFAULT_LANGUAGE,
         @Header(TmdbAuthInterceptor.HEADER_OVERRIDE_KEY) overrideKey: String? = null,
     ): TmdbMovieDetailsDto
+
+    @GET("tv/{id}")
+    suspend fun getTvDetails(
+        @Path("id") tvId: Long,
+        @Query("api_key") apiKey: String = "",
+        @Query("language") language: String = DEFAULT_LANGUAGE,
+        @Header(TmdbAuthInterceptor.HEADER_OVERRIDE_KEY) overrideKey: String? = null,
+    ): TmdbTvDetailsDto
 
     @GET("collection/{id}")
     suspend fun getCollection(

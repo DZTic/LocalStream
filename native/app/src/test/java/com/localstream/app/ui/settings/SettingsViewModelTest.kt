@@ -1,5 +1,6 @@
 package com.localstream.app.ui.settings
 
+import com.localstream.app.R
 import com.localstream.app.data.local.SubtitleCache
 import com.localstream.app.data.remote.opensubtitles.OpenSubtitlesApi
 import com.localstream.app.data.remote.opensubtitles.dto.OsDownloadRequest
@@ -9,11 +10,13 @@ import com.localstream.app.data.remote.opensubtitles.dto.OsLoginResponse
 import com.localstream.app.data.remote.opensubtitles.dto.OsSearchResponse
 import com.localstream.app.data.repository.OpenSubtitlesRepository
 import com.localstream.app.data.repository.SettingsRepository
+import com.localstream.app.data.repository.TmdbAuthException
 import com.localstream.app.data.repository.TmdbRepository
 import com.localstream.app.di.AppContainer
 import com.localstream.app.di.NoOpOpenSubtitlesApi
 import com.localstream.app.di.NoOpTmdbApi
 import com.localstream.app.di.NoOpTmdbMetadataDao
+import com.localstream.app.ui.uiText
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
@@ -111,15 +114,14 @@ class SettingsViewModelTest {
         viewModel.testTmdbApiKey("valid_key")
         advanceUntilIdle()
 
-        assertEquals("Clé API valide !", viewModel.uiState.value.tmdbTestResult)
+        assertEquals(uiText(R.string.settings_tmdb_key_valid), viewModel.uiState.value.tmdbTestResult)
         assertEquals(true, viewModel.uiState.value.tmdbTestSuccess)
 
         fakeTmdbRepo.shouldSucceed = false
-        fakeTmdbRepo.errorMessage = "Clé API TMDB invalide (erreur 401)"
         viewModel.testTmdbApiKey("invalid_key")
         advanceUntilIdle()
 
-        assertEquals("Clé API TMDB invalide (erreur 401)", viewModel.uiState.value.tmdbTestResult)
+        assertEquals(uiText(R.string.settings_tmdb_key_invalid), viewModel.uiState.value.tmdbTestResult)
         assertEquals(false, viewModel.uiState.value.tmdbTestSuccess)
 
         collectJob.cancel()
@@ -142,10 +144,9 @@ class SettingsViewModelTest {
         settingsRepository = settingsRepo,
     ) {
         var shouldSucceed = true
-        var errorMessage = "Clé API TMDB invalide"
 
         override suspend fun testApiKey(apiKeyOverride: String?): Result<Boolean> {
-            return if (shouldSucceed) Result.success(true) else Result.failure(Exception(errorMessage))
+            return if (shouldSucceed) Result.success(true) else Result.failure(TmdbAuthException())
         }
     }
 }

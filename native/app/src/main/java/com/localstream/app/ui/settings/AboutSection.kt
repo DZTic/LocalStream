@@ -95,7 +95,7 @@ fun AboutSection(modifier: Modifier = Modifier) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = { openPage = null }) { Text("Fermer", color = White) }
+                TextButton(onClick = { openPage = null }) { Text(stringResource(R.string.action_close), color = White) }
             },
         )
     }

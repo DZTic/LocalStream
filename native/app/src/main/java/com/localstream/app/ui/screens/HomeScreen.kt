@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import com.localstream.app.R
 import com.localstream.app.ui.theme.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -27,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -149,7 +151,7 @@ fun HomeScreen(
                     if (uiState.continueWatching.isNotEmpty()) {
                         item(key = "row_continue_watching", contentType = "row_continue_watching") {
                             HomeRow(
-                                title = "Continuer la lecture",
+                                title = stringResource(R.string.home_continue),
                                 items = uiState.continueWatching,
                                 displayData = uiState.displayData,
                                 showResetProgress = true,
@@ -161,7 +163,7 @@ fun HomeScreen(
                     }
                     item(key = "row_recent", contentType = "row_recent") {
                         HomeRow(
-                            title = "Nouveautés",
+                            title = stringResource(R.string.home_recent),
                             items = uiState.recentAdditions,
                             displayData = uiState.displayData,
                             showResetProgress = false,
@@ -172,7 +174,7 @@ fun HomeScreen(
                     }
                     item(key = "row_recommendations", contentType = "row_recommendations") {
                         HomeRow(
-                            title = "Recommandations",
+                            title = stringResource(R.string.home_recommended),
                             items = uiState.recommendations,
                             displayData = uiState.displayData,
                             showResetProgress = false,
@@ -183,7 +185,7 @@ fun HomeScreen(
                     }
                     item(key = "row_series", contentType = "row_series") {
                         HomeRow(
-                            title = "Séries",
+                            title = stringResource(R.string.home_series),
                             items = uiState.series,
                             displayData = uiState.displayData,
                             showResetProgress = false,
@@ -194,7 +196,7 @@ fun HomeScreen(
                     }
                     item(key = "row_movies", contentType = "row_movies") {
                         HomeRow(
-                            title = "Films",
+                            title = stringResource(R.string.home_movies),
                             items = uiState.movies,
                             displayData = uiState.displayData,
                             showResetProgress = false,
@@ -205,7 +207,7 @@ fun HomeScreen(
                     }
                     item(key = "row_alphabetical", contentType = "row_alphabetical") {
                         HomeRow(
-                            title = "De A à Z",
+                            title = stringResource(R.string.home_alphabetical),
                             items = uiState.alphabetical,
                             displayData = uiState.displayData,
                             showResetProgress = false,
@@ -267,13 +269,13 @@ private fun EmptyLibraryContent(isAccessPartial: Boolean, onRefresh: () -> Unit,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "Vos films et séries.",
+            text = stringResource(R.string.home_welcome),
             color = White,
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "Aucune vidéo trouvée sur l'appareil. Ajoutez des vidéos dans vos dossiers (Movies, Download…).",
+            text = stringResource(R.string.home_empty),
             color = Zinc400,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(vertical = 12.dp),
@@ -283,7 +285,7 @@ private fun EmptyLibraryContent(isAccessPartial: Boolean, onRefresh: () -> Unit,
             onClick = onRefresh,
             colors = ButtonDefaults.buttonColors(containerColor = Red600, contentColor = White),
         ) {
-            Text(text = "Analyser à nouveau", fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.action_rescan), fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -307,16 +309,16 @@ private fun MetadataErrorBanner(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = if (isInvalidKey) "Clé TMDB refusée." else "Affiches incomplètes : TMDB est injoignable.",
+            text = if (isInvalidKey) stringResource(R.string.home_key_refused) else stringResource(R.string.home_tmdb_unreachable),
             color = White,
             fontSize = 13.sp,
             modifier = Modifier.weight(1f),
         )
         TextButton(onClick = onAction) {
-            Text(text = if (isInvalidKey) "Vérifier" else "Réessayer", color = Red400, fontWeight = FontWeight.Bold)
+            Text(text = if (isInvalidKey) stringResource(R.string.home_check_key) else stringResource(R.string.action_retry), color = Red400, fontWeight = FontWeight.Bold)
         }
         IconButton(onClick = onDismiss) {
-            Icon(imageVector = Icons.Filled.Close, contentDescription = "Masquer ce message", tint = Zinc400)
+            Icon(imageVector = Icons.Filled.Close, contentDescription = stringResource(R.string.home_dismiss_message), tint = Zinc400)
         }
     }
 }
@@ -349,13 +351,13 @@ private fun TmdbBanner(
                 .padding(horizontal = 12.dp),
         ) {
             Text(
-                text = "Ajoutez les affiches et synopsis",
+                text = stringResource(R.string.home_tmdb_title),
                 color = White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
             )
             Text(
-                text = "Configurez une clé API TMDB (gratuite) pour récupérer automatiquement les affiches, résumés et regroupements en sagas.",
+                text = stringResource(R.string.home_tmdb_text),
                 color = Zinc400,
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
@@ -366,13 +368,13 @@ private fun TmdbBanner(
                 colors = ButtonDefaults.buttonColors(containerColor = Red600, contentColor = White),
                 shape = RoundedCornerShape(8.dp),
             ) {
-                Text(text = "Configurer TMDB", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                Text(text = stringResource(R.string.home_tmdb_setup), fontWeight = FontWeight.Black, fontSize = 12.sp)
             }
         }
         IconButton(onClick = onDismiss) {
             Icon(
                 imageVector = Icons.Filled.Close,
-                contentDescription = "Masquer cette bannière",
+                contentDescription = stringResource(R.string.home_tmdb_dismiss),
                 tint = Zinc400,
             )
         }

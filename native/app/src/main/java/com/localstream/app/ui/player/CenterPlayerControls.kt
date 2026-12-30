@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import com.localstream.app.R
 import com.localstream.app.ui.theme.AppIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -16,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
@@ -36,7 +38,7 @@ fun CenterPlayerControls(
         horizontalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         IconButton(onClick = onRewind, modifier = Modifier.size(48.dp)) {
-            Icon(AppIcons.Replay10, contentDescription = "Reculer 10s", tint = White, modifier = Modifier.size(36.dp))
+            Icon(AppIcons.Replay10, contentDescription = stringResource(R.string.player_rewind_10), tint = White, modifier = Modifier.size(36.dp))
         }
 
         Box(
@@ -49,19 +51,19 @@ fun CenterPlayerControls(
         ) {
             Icon(
                 imageVector = if (isPlaying) AppIcons.Pause else Icons.Filled.PlayArrow,
-                contentDescription = if (isPlaying) "Pause" else "Lecture",
+                contentDescription = if (isPlaying) stringResource(R.string.action_pause) else stringResource(R.string.action_play),
                 tint = White,
                 modifier = Modifier.size(40.dp),
             )
         }
 
         IconButton(onClick = onForward, modifier = Modifier.size(48.dp)) {
-            Icon(AppIcons.Forward10, contentDescription = "Avancer 10s", tint = White, modifier = Modifier.size(36.dp))
+            Icon(AppIcons.Forward10, contentDescription = stringResource(R.string.player_forward_10), tint = White, modifier = Modifier.size(36.dp))
         }
 
         if (hasNextVideo) {
             IconButton(onClick = onNextVideo, modifier = Modifier.size(48.dp)) {
-                Icon(AppIcons.SkipNext, contentDescription = "Épisode suivant", tint = White, modifier = Modifier.size(36.dp))
+                Icon(AppIcons.SkipNext, contentDescription = stringResource(R.string.player_next_episode), tint = White, modifier = Modifier.size(36.dp))
             }
         }
     }

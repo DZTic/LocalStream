@@ -148,6 +148,11 @@ private fun VisibilityChip(label: String, isSelected: Boolean, onClick: () -> Un
 
 @Composable
 private fun ManagedVideoRow(video: ManagedVideo, isShown: Boolean, onToggle: () -> Unit) {
+    val duration = if (video.durationSec > 0L) {
+        Formatters.formatDuration(video.durationSec)
+    } else {
+        stringResource(R.string.duration_unknown)
+    }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(
@@ -158,7 +163,7 @@ private fun ManagedVideoRow(video: ManagedVideo, isShown: Boolean, onToggle: () 
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${Formatters.formatDuration(video.durationSec)} • ${video.folder}",
+                text = "$duration • ${video.folder}",
                 color = White.copy(alpha = 0.7f),
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,

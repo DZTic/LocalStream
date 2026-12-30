@@ -6,10 +6,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.localstream.app.data.repository.TmdbAuthException
+import com.localstream.app.R
+import com.localstream.app.data.ServiceException
 import com.localstream.app.data.repository.TmdbRepository
 import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.model.VideoItem
+import com.localstream.app.ui.UiText
+import com.localstream.app.ui.uiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,7 +26,7 @@ data class MatchCorrectionUiState(
     val isLoading: Boolean = false,
     /** Null tant qu'aucune recherche n'a abouti. */
     val results: List<TmdbMetadata>? = null,
-    val error: String? = null,
+    val error: UiText? = null,
 )
 
 /** « Corriger la correspondance » : recherche TMDB manuelle et choix du bon résultat. */
@@ -65,9 +68,9 @@ class MatchCorrectionViewModel(private val tmdbRepository: TmdbRepository) : Vie
         }
     }
 
-    private fun Throwable.toMessage(): String = when (this) {
-        is TmdbAuthException, is IllegalStateException -> "Vérifiez la clé API TMDB dans les Paramètres."
-        else -> "TMDB est injoignable. Vérifiez votre connexion."
+    private fun Throwable.toMessage(): UiText = when (this) {
+        is ServiceException -> uiText(R.string.error_check_tmdb_key)
+        else -> uiText(R.string.error_tmdb_unreachable)
     }
 
     companion object {

@@ -82,10 +82,15 @@ android {
         applicationId = "com.localstream.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10207
-        versionName = "1.2.7"
+        versionCode = 10208
+        versionName = "1.2.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    androidResources {
+        // Propose le choix de la langue de l'app dans les réglages d'Android 13 et plus.
+        generateLocaleConfig = true
     }
 
     buildTypes {

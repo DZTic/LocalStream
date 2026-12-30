@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import com.localstream.app.R
+import com.localstream.app.domain.model.EpisodeLabel
 import com.localstream.app.ui.theme.AppIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,13 +71,15 @@ fun VideoCard(
     onClick: () -> Unit,
     onResetProgress: () -> Unit,
     modifier: Modifier = Modifier,
-    episodeLabel: String? = null,
+    episodeLabel: EpisodeLabel? = null,
     /** Bouton propre à l'écran, dans le coin bas droit de l'affiche. */
     cornerAction: (@Composable () -> Unit)? = null,
 ) {
-    val title = video.cleanTitle ?: remember(video.name, video.seriesName, video.isSeriesGroup) {
-        VideoUiSelectors.displayTitle(video)
-    }
+    val title = localizedTitle(
+        video.cleanTitle ?: remember(video.name, video.seriesName, video.isSeriesGroup) {
+            VideoUiSelectors.displayTitle(video)
+        },
+    )
     val resolution = if (video.resolution.isNotEmpty()) {
         video.resolution
     } else {
@@ -98,7 +103,7 @@ fun VideoCard(
 
             // Badge type (Série / Saga) — coin haut gauche.
             if (video.isSeriesGroup) {
-                val badgeText = if (video.isTvSeries) "Série" else "Saga"
+                val badgeText = if (video.isTvSeries) stringResource(R.string.type_series) else stringResource(R.string.type_saga)
                 Badge(
                     text = badgeText,
                     background = Red600,
@@ -120,7 +125,7 @@ fun VideoCard(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Check,
-                        contentDescription = "Vu",
+                        contentDescription = stringResource(R.string.status_watched),
                         tint = Color.White,
                         modifier = Modifier.size(12.dp),
                     )
@@ -152,7 +157,7 @@ fun VideoCard(
                 ) {
                     Icon(
                         imageVector = AppIcons.Replay,
-                        contentDescription = "Reprendre à zéro",
+                        contentDescription = stringResource(R.string.card_reset_progress),
                         tint = Color.White,
                         modifier = Modifier.size(16.dp),
                     )
@@ -176,10 +181,10 @@ fun VideoCard(
             modifier = Modifier.padding(start = 4.dp, top = 6.dp),
         )
 
-        if (video.isSeriesGroup && !episodeLabel.isNullOrEmpty()) {
+        if (video.isSeriesGroup && episodeLabel != null) {
             Text(
-                text = episodeLabel,
-                color = if (episodeLabel.startsWith("En cours")) Red400 else Zinc400,
+                text = episodeLabel.asString(),
+                color = if (episodeLabel.state == EpisodeLabel.State.IN_PROGRESS) Red400 else Zinc400,
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 12.sp,
                 maxLines = 1,

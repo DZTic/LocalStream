@@ -22,10 +22,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.localstream.app.R
+import com.localstream.app.ui.asString
 import com.localstream.app.ui.theme.AppIcons
 import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
@@ -62,7 +65,7 @@ fun TopPlayerBar(
             modifier = Modifier.weight(1f),
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = White)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = White)
             }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
@@ -96,21 +99,21 @@ fun TopPlayerBar(
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (hasEpisodes) {
                 IconButton(onClick = onOpenEpisodes) {
-                    Icon(AppIcons.Tv, contentDescription = "Liste des épisodes", tint = White)
+                    Icon(AppIcons.Tv, contentDescription = stringResource(R.string.player_episode_list), tint = White)
                 }
             }
             IconButton(onClick = onOpenSleepTimer) {
                 Icon(
                     imageVector = AppIcons.AccessTime,
-                    contentDescription = "Minuteur de veille",
+                    contentDescription = stringResource(R.string.player_sleep_timer),
                     tint = if (sleepTimerActive) Red600 else White,
                 )
             }
             IconButton(onClick = onOpenTracks) {
-                Icon(AppIcons.Subtitles, contentDescription = "Sous-titres & Audio", tint = White)
+                Icon(AppIcons.Subtitles, contentDescription = stringResource(R.string.player_tracks), tint = White)
             }
             IconButton(onClick = onCycleAspect) {
-                Icon(AppIcons.AspectRatio, contentDescription = "Format : ${aspectRatioMode.label}", tint = White)
+                Icon(AppIcons.AspectRatio, contentDescription = stringResource(R.string.player_format, aspectRatioMode.label.asString()), tint = White)
             }
             Button(
                 onClick = onCycleSpeed,

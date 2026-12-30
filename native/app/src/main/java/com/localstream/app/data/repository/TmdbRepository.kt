@@ -1,5 +1,7 @@
 package com.localstream.app.data.repository
 
+import com.localstream.app.data.ServiceError
+import com.localstream.app.data.ServiceException
 import com.localstream.app.data.db.dao.TmdbMetadataDao
 import com.localstream.app.data.db.entity.TmdbMetadataEntity
 import com.localstream.app.data.remote.tmdb.TmdbApi
@@ -41,7 +43,7 @@ import retrofit2.HttpException
 
 import com.localstream.app.data.remote.tmdb.TmdbAuthInterceptor
 
-class TmdbAuthException(message: String = "Clé API TMDB invalide") : Exception(message)
+class TmdbAuthException : ServiceException(ServiceError.TMDB_KEY_INVALID)
 
 @Suppress(
     "TooManyFunctions",
@@ -52,6 +54,7 @@ class TmdbAuthException(message: String = "Clé API TMDB invalide") : Exception(
     "SwallowedException",
     "ReturnCount",
     "NestedBlockDepth",
+    "LongParameterList",
 )
 open class TmdbRepository(
     private val tmdbApi: TmdbApi,
@@ -60,6 +63,7 @@ open class TmdbRepository(
     private val json: Json = Json { ignoreUnknownKeys = true; isLenient = true },
     maxConcurrentRequests: Int = DEFAULT_CONCURRENCY,
     private val episodeScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val languageProvider: suspend () -> String = { TmdbApi.DEFAULT_LANGUAGE },
 ) {
 
     private val semaphore = Semaphore(maxConcurrentRequests)
@@ -157,19 +161,17 @@ open class TmdbRepository(
         val rawCandidate = apiKeyOverride ?: settingsRepository.getTmdbApiKey()
         val apiKey = TmdbAuthInterceptor.cleanKey(rawCandidate)
         if (apiKey.isBlank()) {
-            return Result.failure(IllegalArgumentException("Veuillez saisir une clé API TMDB"))
+            return Result.failure(ServiceException(ServiceError.TMDB_KEY_MISSING))
         }
         return try {
             val response = tmdbApi.validateApiKey(overrideKey = apiKey)
             if (response.isSuccessful) {
                 Result.success(true)
             } else if (response.code() == HTTP_UNAUTHORIZED) {
-                Result.failure(TmdbAuthException("Clé API TMDB invalide (erreur 401)"))
+                Result.failure(TmdbAuthException())
             } else {
-                Result.failure(IllegalStateException("Erreur HTTP ${response.code()} lors du test TMDB"))
+                Result.failure(HttpException(response))
             }
-        } catch (e: TmdbAuthException) {
-            Result.failure(e)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -255,7 +257,7 @@ open class TmdbRepository(
     ): Result<TmdbMetadata> {
         // Une adresse peut contenir un jeton d'accès : elle ne doit pas partir vers TMDB.
         if (PlaybackResolver.isStreamUrl(video.name)) {
-            return Result.failure(NoSuchElementException("TMDB: pas de recherche pour une adresse"))
+            return Result.failure(NoSuchElementException("TMDB: stream URL"))
         }
         val lookupName = lookupName(video)
 
@@ -268,7 +270,7 @@ open class TmdbRepository(
         if (!forceRefresh) {
             metadataMemoryCache[lookupName]?.let { return Result.success(it) }
             if (isRecentlyNotFound(lookupName)) {
-                return Result.failure(NoSuchElementException("TMDB: Aucun résultat pour $cleanTitle"))
+                return Result.failure(NoSuchElementException("TMDB: no result for $cleanTitle"))
             }
         }
 
@@ -279,7 +281,7 @@ open class TmdbRepository(
             if (cachedEntity.json == NOT_FOUND_JSON) {
                 notFoundAtByKey[lookupName] = cachedEntity.fetchedAt
                 if (isRecentlyNotFound(lookupName)) {
-                    return Result.failure(NoSuchElementException("TMDB: Aucun résultat pour $cleanTitle"))
+                    return Result.failure(NoSuchElementException("TMDB: no result for $cleanTitle"))
                 }
             } else if (now - cachedEntity.fetchedAt < TTL_MS) {
                 try {
@@ -294,8 +296,10 @@ open class TmdbRepository(
 
         val apiKey = settingsRepository.getTmdbApiKey()
         if (apiKey.isBlank()) {
-            return Result.failure(IllegalStateException("Clé API TMDB manquante"))
+            return Result.failure(ServiceException(ServiceError.TMDB_KEY_MISSING))
         }
+
+        val language = languageProvider()
 
         // Cas spécial : groupe saga de films (isSeriesGroup == true && isTvSeries == false)
         if (video.isSeriesGroup && !video.isTvSeries && !video.episodes.isNullOrEmpty()) {
@@ -307,7 +311,7 @@ open class TmdbRepository(
             if (firstEpWithCollection != null) {
                 try {
                     val colDetails = executeWithRetryAndThrottling {
-                        tmdbApi.getCollection(firstEpWithCollection, apiKey)
+                        tmdbApi.getCollection(firstEpWithCollection, apiKey, language)
                     }
                     val sagaMetadata = TmdbMetadata(
                         queryKey = lookupName,
@@ -322,7 +326,7 @@ open class TmdbRepository(
                         collectionId = colDetails.id,
                         collectionName = colDetails.name,
                     )
-                    storeMetadata(sagaMetadata)
+                    storeMetadata(sagaMetadata, language)
                     return Result.success(sagaMetadata)
                 } catch (_: Exception) {
                 }
@@ -330,21 +334,22 @@ open class TmdbRepository(
         }
 
         return try {
-            val corrected = getCachedMetadata(lookupName)?.takeIf { it.isManual }
-            val metadata = if (corrected != null) {
-                withMovieDetails(apiKey, corrected)
+            // Un titre choisi à la main, ou seulement à traduire, n'est pas recherché à nouveau.
+            val identified = getCachedMetadata(lookupName)?.takeIf { it.canReload && (it.isManual || it.language != language) }
+            val metadata = if (identified != null) {
+                withDetails(apiKey, identified, language)
             } else {
-                fetchFromRemote(apiKey, lookupName, cleanTitle, video)
+                fetchFromRemote(apiKey, lookupName, cleanTitle, video, language)
             }
-            storeMetadata(metadata)
+            storeMetadata(metadata, language)
             if (video.isTvSeries && metadata.tmdbId != null) {
-                scheduleEpisodes(apiKey, lookupName, metadata.tmdbId, video)
+                scheduleEpisodes(apiKey, lookupName, metadata.tmdbId, video, language)
             }
-            Result.success(metadata)
+            Result.success(metadata.copy(language = language))
         } catch (e: NoSuchElementException) {
             // Un résultat déjà connu vaut mieux que rien, même si TMDB ne le retrouve plus.
             val known = getCachedMetadata(lookupName)
-            if (known != null) storeMetadata(known) else storeNotFound(lookupName, isEpisode = false)
+            if (known != null) storeMetadata(known, known.language) else storeNotFound(lookupName, isEpisode = false)
             Result.failure(e)
         } catch (e: Exception) {
             // En cas d'erreur réseau / HTTP, repli sur le cache expiré si présent
@@ -365,26 +370,27 @@ open class TmdbRepository(
         lookupName: String,
         cleanTitle: String,
         video: VideoItem,
+        language: String,
     ): TmdbMetadata {
         val targetYear = video.year ?: TitleCleaner.extractYear(video.name)
 
         val searchResponse = executeWithRetryAndThrottling {
-            tmdbApi.searchMulti(apiKey, cleanTitle)
+            tmdbApi.searchMulti(apiKey, cleanTitle, language)
         }
 
         val results = searchResponse.results
         if (results.isEmpty()) {
-            throw NoSuchElementException("Aucun résultat pour $cleanTitle")
+            throw NoSuchElementException("TMDB: no result for $cleanTitle")
         }
 
         val bestResult = selectBestMatch(results, cleanTitle, video.isTvSeries, targetYear)
-            ?: throw NoSuchElementException("Aucun résultat valide pour $cleanTitle")
+            ?: throw NoSuchElementException("TMDB: no valid result for $cleanTitle")
 
         val metadata = bestResult.toMetadata(lookupName, fallbackTitle = cleanTitle, isTvSeries = video.isTvSeries)
         val isMovieResult = bestResult.mediaType == "movie" || (!video.isTvSeries && !video.isSeriesGroup)
         if (!isMovieResult) return metadata
         return try {
-            withMovieDetails(apiKey, metadata.copy(mediaType = "movie")).copy(mediaType = metadata.mediaType)
+            withDetails(apiKey, metadata.copy(mediaType = "movie"), language).copy(mediaType = metadata.mediaType)
         } catch (_: HttpException) {
             metadata
         } catch (_: IOException) {
@@ -392,11 +398,26 @@ open class TmdbRepository(
         }
     }
 
-    /** Complète un film avec sa fiche (saga, résumé). Une série est renvoyée telle quelle. */
-    private suspend fun withMovieDetails(apiKey: String, metadata: TmdbMetadata): TmdbMetadata {
-        val id = metadata.tmdbId
-        if (metadata.mediaType != "movie" || id == null) return metadata
-        val details = executeWithRetryAndThrottling { tmdbApi.getMovieDetails(id, apiKey) }
+    private val TmdbMetadata.canReload: Boolean
+        get() = tmdbId != null && (mediaType == "movie" || mediaType == "tv")
+
+    /** Complète ou traduit un titre déjà identifié avec sa fiche TMDB. */
+    private suspend fun withDetails(apiKey: String, metadata: TmdbMetadata, language: String): TmdbMetadata {
+        val id = metadata.tmdbId ?: return metadata
+        return when (metadata.mediaType) {
+            "movie" -> withMovieDetails(id, apiKey, metadata, language)
+            "tv" -> withTvDetails(id, apiKey, metadata, language)
+            else -> metadata
+        }
+    }
+
+    private suspend fun withMovieDetails(
+        id: Long,
+        apiKey: String,
+        metadata: TmdbMetadata,
+        language: String,
+    ): TmdbMetadata {
+        val details = executeWithRetryAndThrottling { tmdbApi.getMovieDetails(id, apiKey, language) }
         return metadata.copy(
             title = details.title ?: metadata.title,
             overview = details.overview ?: metadata.overview,
@@ -404,9 +425,29 @@ open class TmdbRepository(
             backdropPath = details.backdropPath ?: metadata.backdropPath,
             releaseDate = details.releaseDate ?: metadata.releaseDate,
             collectionId = details.belongsToCollection?.id,
-            collectionName = details.belongsToCollection?.name,
+            collectionName = details.belongsToCollection?.let { knownCollectionName(it.id) ?: it.name },
         )
     }
+
+    private suspend fun withTvDetails(
+        id: Long,
+        apiKey: String,
+        metadata: TmdbMetadata,
+        language: String,
+    ): TmdbMetadata {
+        val details = executeWithRetryAndThrottling { tmdbApi.getTvDetails(id, apiKey, language) }
+        return metadata.copy(
+            title = details.name ?: metadata.title,
+            overview = details.overview ?: metadata.overview,
+            posterPath = details.posterPath ?: metadata.posterPath,
+            backdropPath = details.backdropPath ?: metadata.backdropPath,
+            releaseDate = details.firstAirDate ?: metadata.releaseDate,
+        )
+    }
+
+    /** Le nom d'une saga l'identifie dans les listes et l'historique : il ne change pas avec la langue. */
+    private fun knownCollectionName(collectionId: Long): String? =
+        metadataMemoryCache.values.find { it.collectionId == collectionId && it.mediaType != "collection" }?.collectionName
 
     private fun TmdbSearchResultDto.toMetadata(key: String, fallbackTitle: String, isTvSeries: Boolean) = TmdbMetadata(
         queryKey = key,
@@ -426,7 +467,8 @@ open class TmdbRepository(
     private fun isRecentlyNotFound(key: String): Boolean =
         notFoundAtByKey[key]?.let { System.currentTimeMillis() - it < NOT_FOUND_TTL_MS } == true
 
-    private suspend fun storeMetadata(metadata: TmdbMetadata) {
+    private suspend fun storeMetadata(translated: TmdbMetadata, language: String) {
+        val metadata = translated.copy(language = language)
         val now = System.currentTimeMillis()
         tmdbMetadataDao.insertMetadata(
             TmdbMetadataEntity(queryKey = metadata.queryKey, json = json.encodeToString(metadata), fetchedAt = now),
@@ -444,12 +486,15 @@ open class TmdbRepository(
 
     // -------- Mise à jour du cache --------
 
-    /** Vidéos dont les métadonnées en cache ont plus de 30 jours. Elles restent affichées en attendant. */
+    /** Vidéos dont les métadonnées en cache ont plus de 30 jours ou sont dans une autre langue que celle choisie. */
     suspend fun findExpired(videos: List<VideoItem>): List<VideoItem> {
         prewarmCache()
         val now = System.currentTimeMillis()
+        val language = languageProvider()
         return videos.filter { video ->
-            fetchedAtByKey[lookupName(video)]?.let { now - it >= TTL_MS } == true
+            val key = lookupName(video)
+            val fetchedAt = fetchedAtByKey[key]
+            fetchedAt != null && (now - fetchedAt >= TTL_MS || metadataMemoryCache[key]?.language != language)
         }
     }
 
@@ -466,7 +511,7 @@ open class TmdbRepository(
         val missingSeasons = seasonByKey.filterKeys { it !in knownKeys }.values.toSet()
         val apiKey = settingsRepository.getTmdbApiKey()
         if (missingSeasons.isNotEmpty() && apiKey.isNotBlank()) {
-            scheduleEpisodes(apiKey, lookupName, tvId, series, missingSeasons)
+            scheduleEpisodes(apiKey, lookupName, tvId, series, languageProvider(), missingSeasons)
         }
     }
 
@@ -482,9 +527,9 @@ open class TmdbRepository(
     /** Films et séries proposés par TMDB pour [query]. */
     suspend fun searchMatches(query: String): Result<List<TmdbMetadata>> {
         val apiKey = settingsRepository.getTmdbApiKey()
-        if (apiKey.isBlank()) return Result.failure(IllegalStateException("Clé API TMDB manquante"))
+        if (apiKey.isBlank()) return Result.failure(ServiceException(ServiceError.TMDB_KEY_MISSING))
         return try {
-            val response = executeWithRetryAndThrottling { tmdbApi.searchMulti(apiKey, query) }
+            val response = executeWithRetryAndThrottling { tmdbApi.searchMulti(apiKey, query, languageProvider()) }
             Result.success(
                 response.results
                     .filter { it.mediaType == "movie" || it.mediaType == "tv" }
@@ -502,15 +547,16 @@ open class TmdbRepository(
         val lookupName = lookupName(video)
         val apiKey = settingsRepository.getTmdbApiKey()
         return try {
-            val metadata = withMovieDetails(apiKey, match.copy(queryKey = lookupName, isManual = true))
-            storeMetadata(metadata)
+            val language = languageProvider()
+            val metadata = withDetails(apiKey, match.copy(queryKey = lookupName, isManual = true), language)
+            storeMetadata(metadata, language)
             episodeSeasons(lookupName, video).keys.forEach { key ->
                 episodeMemoryCache.remove(key)
                 notFoundAtByKey.remove(key)
                 tmdbMetadataDao.deleteMetadata(key)
             }
             _episodeCacheVersion.update { it + 1 }
-            _matchCorrections.emit(metadata)
+            _matchCorrections.emit(metadata.copy(language = language))
             fetchMissingEpisodes(video)
             Result.success(metadata)
         } catch (e: CancellationException) {
@@ -520,17 +566,19 @@ open class TmdbRepository(
         }
     }
 
+    @Suppress("LongParameterList")
     private fun scheduleEpisodes(
         apiKey: String,
         lookupName: String,
         tvId: Long,
         video: VideoItem,
+        language: String,
         seasons: Set<Int> = episodeSeasons(lookupName, video).values.toSet().ifEmpty { setOf(1) },
     ) {
         if (!pendingSeries.add(lookupName)) return
         episodeScope.launch(episodeJobs) {
             try {
-                for (season in seasons) fetchSeason(apiKey, lookupName, tvId, season, episodeSeasons(lookupName, video))
+                for (season in seasons) fetchSeason(apiKey, lookupName, tvId, season, episodeSeasons(lookupName, video), language)
             } finally {
                 pendingSeries.remove(lookupName)
             }
@@ -544,9 +592,10 @@ open class TmdbRepository(
         tvId: Long,
         seasonNum: Int,
         localEpisodes: Map<String, Int>,
+        language: String,
     ) {
         val episodeDtos = try {
-            executeWithRetryAndThrottling { tmdbApi.getSeason(tvId, seasonNum, apiKey) }.episodes
+            executeWithRetryAndThrottling { tmdbApi.getSeason(tvId, seasonNum, apiKey, language) }.episodes
         } catch (e: CancellationException) {
             throw e
         } catch (e: HttpException) {
@@ -559,8 +608,8 @@ open class TmdbRepository(
         val cachedEpisodes = episodeDtos.map { epDto ->
             TmdbEpisode(
                 epKey = "${lookupName}_s${epDto.seasonNumber}_e${epDto.episodeNumber}",
-                name = epDto.name ?: "Épisode ${epDto.episodeNumber}",
-                overview = epDto.overview ?: "(Pas de synopsis disponible)",
+                name = epDto.name.orEmpty(),
+                overview = epDto.overview.orEmpty(),
                 stillPath = epDto.stillPath,
                 seasonNumber = epDto.seasonNumber,
                 episodeNumber = epDto.episodeNumber,

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.localstream.app.R
 import com.localstream.app.data.db.entity.PlaybackStateEntity
 import com.localstream.app.data.db.entity.WatchedItemEntity
 import com.localstream.app.di.AppContainer
@@ -12,9 +13,11 @@ import com.localstream.app.domain.TitleCleaner
 import com.localstream.app.domain.VideoGrouper
 import com.localstream.app.domain.VideoNameParser
 import com.localstream.app.domain.VideoUiSelectors
+import com.localstream.app.domain.model.EpisodeLabel
 import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.ui.components.UndoableAction
+import com.localstream.app.ui.uiText
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,7 +41,7 @@ data class HistoryItemUiState(
     val metadata: TmdbMetadata? = null,
     val isSeriesGroup: Boolean = false,
     val isTvSeries: Boolean = false,
-    val episodeLabel: String? = null,
+    val episodeLabel: EpisodeLabel? = null,
 )
 
 @Immutable
@@ -214,7 +217,7 @@ class HistoryViewModel(
             )
         } else {
             val watchedCount = episodes.count { context.watchedMap[it.name]?.watched == true }
-            if (watchedCount > 0) "$watchedCount/${episodes.size} vus" else null
+            watchedCountLabel(watchedCount, episodes.size)
         }
 
         val cleanTitle = video.cleanTitle ?: video.seriesName ?: TitleCleaner.getCleanTitle(video.name)
@@ -363,7 +366,7 @@ class HistoryViewModel(
             )
         } else {
             val watchedCount = eps.count { context.watchedMap[it.name]?.watched == true }
-            if (watchedCount > 0) "$watchedCount/${eps.size} vus" else null
+            watchedCountLabel(watchedCount, eps.size)
         }
 
         return HistoryItemUiState(
@@ -435,12 +438,15 @@ class HistoryViewModel(
 
             val snapshot = container.watchStateRepository.forget(names)
             undoChannel.send(
-                UndoableAction("Retiré de l'historique : $clean") {
+                UndoableAction(uiText(R.string.history_removed, clean)) {
                     viewModelScope.launch { container.watchStateRepository.restore(snapshot) }
                 },
             )
         }
     }
+
+    private fun watchedCountLabel(watchedCount: Int, total: Int): EpisodeLabel? =
+        if (watchedCount > 0) EpisodeLabel(EpisodeLabel.State.WATCHED_COUNT, "$watchedCount/$total") else null
 
     fun clearHistory() {
         viewModelScope.launch {

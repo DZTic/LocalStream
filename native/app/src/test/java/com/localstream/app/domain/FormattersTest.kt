@@ -136,7 +136,7 @@ class FormattersTest {
 
     @Test
     fun formatDuration_formatsHoursAndMinutes() {
-        assertEquals("Inconnue", Formatters.formatDuration(0L))
+        assertEquals("–", Formatters.formatDuration(0L))
         assertEquals("1m", Formatters.formatDuration(90L))
         assertEquals("1h 1m", Formatters.formatDuration(3660L))
     }

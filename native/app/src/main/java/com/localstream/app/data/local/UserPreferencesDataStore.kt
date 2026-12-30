@@ -107,6 +107,22 @@ class UserPreferencesDataStore(private val context: Context) {
         ds.edit { it[Keys.AUTO_PLAY_NEXT] = enabled }
     }
 
+    // -------- Langue des contenus --------
+
+    /** Langue des métadonnées TMDB, vide pour celle du téléphone. */
+    val metadataLanguage: Flow<String> = ds.data.map { it[Keys.METADATA_LANGUAGE].orEmpty() }
+
+    suspend fun saveMetadataLanguage(tag: String) {
+        ds.edit { it[Keys.METADATA_LANGUAGE] = tag }
+    }
+
+    /** Langue des sous-titres cherchés en ligne, vide pour celle du téléphone. */
+    val subtitleLanguage: Flow<String> = ds.data.map { it[Keys.SUBTITLE_LANGUAGE].orEmpty() }
+
+    suspend fun saveSubtitleLanguage(tag: String) {
+        ds.edit { it[Keys.SUBTITLE_LANGUAGE] = tag }
+    }
+
     // -------- Choix faits dans le lecteur --------
 
     val playbackPreferencesJson: Flow<String?> = ds.data.map { it[Keys.PLAYBACK_PREFERENCES_JSON] }
@@ -144,6 +160,8 @@ class UserPreferencesDataStore(private val context: Context) {
         val EXTERNAL_PLAYER_PACKAGE = stringPreferencesKey("external_player_package")
         val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next")
         val PLAYBACK_PREFERENCES_JSON = stringPreferencesKey("playback_preferences_json")
+        val METADATA_LANGUAGE = stringPreferencesKey("metadata_language")
+        val SUBTITLE_LANGUAGE = stringPreferencesKey("subtitle_language")
         val LEGACY_IMPORT_DONE = booleanPreferencesKey("legacy_import_done")
         val TMDB_BANNER_DISMISSED = booleanPreferencesKey("tmdb_banner_dismissed")
     }

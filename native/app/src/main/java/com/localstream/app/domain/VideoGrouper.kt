@@ -72,7 +72,7 @@ object VideoGrouper {
         } else {
             TitleCleaner.getCleanTitle(video.name)
         }
-        return if (sName.isEmpty()) "Série Inconnue" else sName
+        return if (sName.isEmpty()) VideoNameParser.UNKNOWN_SERIES else sName
     }
 
     private fun formatSeriesGroups(groups: Map<String, List<VideoItem>>): List<VideoItem> {

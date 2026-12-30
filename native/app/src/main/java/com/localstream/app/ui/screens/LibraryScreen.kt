@@ -9,8 +9,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.localstream.app.R
 import com.localstream.app.domain.model.ResolutionFilter
 import com.localstream.app.domain.model.SortBy
 import com.localstream.app.domain.model.VideoItem
@@ -62,7 +64,7 @@ fun LibraryScreen(
         )
 
         Text(
-            text = "Bibliothèque",
+            text = stringResource(R.string.tab_library),
             color = White,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
@@ -72,9 +74,9 @@ fun LibraryScreen(
         if (uiState.filteredSorted.isEmpty()) {
             Text(
                 text = if (uiState.videos.isEmpty()) {
-                    "Aucune vidéo dans la bibliothèque."
+                    stringResource(R.string.library_empty)
                 } else {
-                    "Aucun résultat correspondant à ces filtres."
+                    stringResource(R.string.library_no_match)
                 },
                 color = Zinc400,
                 style = MaterialTheme.typography.bodyMedium,
@@ -88,7 +90,7 @@ fun LibraryScreen(
                     enabled = !uiState.isScanning,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 ) {
-                    Text(text = "Analyser à nouveau", color = Red400, fontWeight = FontWeight.Bold)
+                    Text(text = stringResource(R.string.action_rescan), color = Red400, fontWeight = FontWeight.Bold)
                 }
             }
         } else {

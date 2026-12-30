@@ -131,6 +131,7 @@ class LibraryViewModel(
         observePreferences()
         observeVideoVisibility()
         observeTmdbKey()
+        observeMetadataLanguage()
         observeSearchQuery()
         observeMatchCorrections()
     }
@@ -437,6 +438,16 @@ class LibraryViewModel(
                 scanJob?.join()
                 _uiState.update { it.copy(hasTmdbKey = key.isNotBlank()) }
                 if (key.isBlank()) enrichmentJob?.cancel() else startEnrichment()
+            }
+        }
+    }
+
+    /** Affiches et résumés sont redemandés dans la langue choisie ; les anciens restent visibles en attendant. */
+    private fun observeMetadataLanguage() {
+        viewModelScope.launch {
+            settingsRepository.metadataLanguage.distinctUntilChanged().drop(1).collectLatest {
+                scanJob?.join()
+                if (_uiState.value.hasTmdbKey == true) startEnrichment()
             }
         }
     }

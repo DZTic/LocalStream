@@ -151,7 +151,7 @@ class ScrollPerformanceBenchmarkTest {
 
                     if (isW) checksum++
                     if (prog > 0.0) checksum++
-                    if (label != null) checksum += label.length
+                    if (label != null) checksum += label.code.length
                     checksum += title.length + res.length + (poster?.length ?: 0)
                 }
             }

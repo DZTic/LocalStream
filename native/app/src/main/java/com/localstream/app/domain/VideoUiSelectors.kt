@@ -1,5 +1,6 @@
 package com.localstream.app.domain
 
+import com.localstream.app.domain.model.EpisodeLabel
 import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.model.VideoDisplayData
 import com.localstream.app.domain.model.VideoItem
@@ -101,7 +102,7 @@ object VideoUiSelectors {
     /**
      * Libellé d'épisode actif via [VideoDisplayData].
      */
-    fun activeEpisodeLabel(video: VideoItem, displayData: VideoDisplayData): String? =
+    fun activeEpisodeLabel(video: VideoItem, displayData: VideoDisplayData): EpisodeLabel? =
         activeEpisodeLabel(video, displayData.progress, displayData.watched)
 
     /**
@@ -113,7 +114,7 @@ object VideoUiSelectors {
         video: VideoItem,
         progress: Map<String, Double>,
         watched: Map<String, Boolean>,
-    ): String? {
+    ): EpisodeLabel? {
         val episodes = video.episodes ?: return null
         if (!video.isSeriesGroup || episodes.isEmpty()) return null
 
@@ -121,7 +122,7 @@ object VideoUiSelectors {
             val first = episodes[0]
             val epNum = first.episode ?: 1
             val seasonNum = first.season ?: 1
-            return "S$seasonNum:E$epNum"
+            return EpisodeLabel(EpisodeLabel.State.NOT_STARTED, "S$seasonNum:E$epNum")
         }
 
         var firstUnwatched: VideoItem? = null
@@ -170,11 +171,12 @@ object VideoUiSelectors {
         val seasonNum = activeEp.season ?: 1
         val label = "S${seasonNum}:E${epNum}"
 
-        return when {
-            isProgressActive -> "En cours : $label"
-            hasAnyWatched -> "Prochain : $label"
-            else -> label
+        val state = when {
+            isProgressActive -> EpisodeLabel.State.IN_PROGRESS
+            hasAnyWatched -> EpisodeLabel.State.NEXT
+            else -> EpisodeLabel.State.NOT_STARTED
         }
+        return EpisodeLabel(state, label)
     }
 
     /**

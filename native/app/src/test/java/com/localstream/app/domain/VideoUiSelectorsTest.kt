@@ -1,5 +1,6 @@
 package com.localstream.app.domain
 
+import com.localstream.app.domain.model.EpisodeLabel
 import com.localstream.app.domain.model.VideoItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,14 +54,14 @@ class VideoUiSelectorsTest {
 
     @Test
     fun `épisode actif et libellé d'épisode`() {
-        assertEquals("S1:E1", VideoUiSelectors.activeEpisodeLabel(show, emptyMap(), emptyMap()))
+        assertEquals(EpisodeLabel(EpisodeLabel.State.NOT_STARTED, "S1:E1"), VideoUiSelectors.activeEpisodeLabel(show, emptyMap(), emptyMap()))
 
         val inProgress = mapOf("Show S01E02.mkv" to 30.0)
         val watchedFirst = mapOf("Show S01E01.mkv" to true)
-        assertEquals("En cours : S1:E2", VideoUiSelectors.activeEpisodeLabel(show, inProgress, watchedFirst))
+        assertEquals(EpisodeLabel(EpisodeLabel.State.IN_PROGRESS, "S1:E2"), VideoUiSelectors.activeEpisodeLabel(show, inProgress, watchedFirst))
 
         val watchedTwo = mapOf("Show S01E01.mkv" to true, "Show S01E02.mkv" to true)
-        assertEquals("Prochain : S1:E3", VideoUiSelectors.activeEpisodeLabel(show, emptyMap(), watchedTwo))
+        assertEquals(EpisodeLabel(EpisodeLabel.State.NEXT, "S1:E3"), VideoUiSelectors.activeEpisodeLabel(show, emptyMap(), watchedTwo))
 
         assertNull(VideoUiSelectors.activeEpisodeLabel(film, emptyMap(), emptyMap()))
     }

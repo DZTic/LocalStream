@@ -20,6 +20,7 @@ import com.localstream.app.data.remote.tmdb.dto.TmdbCollectionDetailsDto
 import com.localstream.app.data.remote.tmdb.dto.TmdbMovieDetailsDto
 import com.localstream.app.data.remote.tmdb.dto.TmdbSearchResponse
 import com.localstream.app.data.remote.tmdb.dto.TmdbSeasonDetailsDto
+import com.localstream.app.data.remote.tmdb.dto.TmdbTvDetailsDto
 import com.localstream.app.data.scanner.MediaScanner
 import com.localstream.app.domain.model.MovieCollection
 import com.localstream.app.domain.model.VideoItem
@@ -108,6 +109,7 @@ class NoOpTmdbApi : TmdbApi {
         overrideKey: String?,
     ): TmdbSearchResponse = unused()
     override suspend fun getMovieDetails(movieId: Long, apiKey: String, language: String, overrideKey: String?): TmdbMovieDetailsDto = unused()
+    override suspend fun getTvDetails(tvId: Long, apiKey: String, language: String, overrideKey: String?): TmdbTvDetailsDto = unused()
     override suspend fun getCollection(collectionId: Long, apiKey: String, language: String, overrideKey: String?): TmdbCollectionDetailsDto = unused()
     override suspend fun getSeason(tvId: Long, seasonNumber: Int, apiKey: String, language: String, overrideKey: String?): TmdbSeasonDetailsDto = unused()
     override suspend fun validateApiKey(overrideKey: String?): Response<ResponseBody> = unused()

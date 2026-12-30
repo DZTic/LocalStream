@@ -32,6 +32,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import com.localstream.app.R
+import com.localstream.app.ui.asString
+import com.localstream.app.ui.components.localizedTitle
 import com.localstream.app.ui.theme.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,7 +96,6 @@ import com.localstream.app.ui.theme.Zinc900
 
 private val WatchedGreen = Color(0xFF16A34A)
 
-private const val SUBTITLE_ADDED_MESSAGE = "Sous-titres ajoutés. Ils s'afficheront à la prochaine lecture."
 
 @Suppress("FunctionNaming", "LongMethod")
 @Composable
@@ -138,7 +141,7 @@ fun DetailsScreen(
 
     val subtitleTarget = uiState.activeEpisodeName ?: videoGroup?.name ?: id
     val showSubtitleResult: (Boolean) -> Unit = { isAdded ->
-        val message = if (isAdded) SUBTITLE_ADDED_MESSAGE else "Fichier illisible, vide ou de plus de 10 Mo."
+        val message = if (isAdded) R.string.details_subtitle_added else R.string.error_subtitle_file
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
     }
     val subtitleFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -180,7 +183,7 @@ fun DetailsScreen(
             onChoose = { match ->
                 matchCorrectionViewModel.choose(video, match) {
                     videoToCorrect = null
-                    Toast.makeText(context, "Correspondance enregistrée", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, R.string.details_match_saved, Toast.LENGTH_SHORT).show()
                     // Un film corrigé peut quitter la saga affichée.
                     if (video.name != videoGroup?.name) onBack()
                 }
@@ -320,7 +323,7 @@ private fun DetailsBackdropHeader(
                 .padding(12.dp)
                 .align(Alignment.TopStart),
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = White)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = White)
         }
     }
 }
@@ -335,14 +338,10 @@ private fun DetailsTitleAndBadges(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val badgeText by remember(videoGroup?.isTvSeries, videoGroup?.isSeriesGroup) {
-            derivedStateOf {
-                when {
-                    videoGroup?.isTvSeries == true -> "SÉRIE ORIGINALE"
-                    videoGroup?.isSeriesGroup == true -> "SAGA / COLLECTION"
-                    else -> "FILM"
-                }
-            }
+        val badgeText = when {
+            videoGroup?.isTvSeries == true -> stringResource(R.string.details_type_series)
+            videoGroup?.isSeriesGroup == true -> stringResource(R.string.details_type_saga)
+            else -> stringResource(R.string.details_type_movie)
         }
         Text(
             text = badgeText,
@@ -357,7 +356,7 @@ private fun DetailsTitleAndBadges(
 
     Spacer(modifier = Modifier.height(4.dp))
     Text(
-        text = cleanTitle,
+        text = localizedTitle(cleanTitle),
         color = White,
         style = MaterialTheme.typography.headlineLarge,
         fontWeight = FontWeight.Black,
@@ -396,7 +395,9 @@ private fun DetailsActionButtons(
         ) {
             Icon(Icons.Filled.Check, contentDescription = null)
             Text(
-                text = if (uiState.isWatched) "VU" else "MARQUER VU",
+                text = stringResource(
+                    if (uiState.isWatched) R.string.details_watched_button else R.string.details_mark_watched_button,
+                ),
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 4.dp),
             )
@@ -408,7 +409,7 @@ private fun DetailsActionButtons(
             shape = RoundedCornerShape(4.dp),
         ) {
             Icon(AppIcons.PlaylistAdd, contentDescription = null)
-            Text(text = "MA LISTE", modifier = Modifier.padding(start = 4.dp))
+            Text(text = stringResource(R.string.details_my_list), modifier = Modifier.padding(start = 4.dp))
         }
 
         IconButton(
@@ -417,33 +418,41 @@ private fun DetailsActionButtons(
         ) {
             Icon(
                 Icons.Filled.Refresh,
-                contentDescription = "Recharger TMDB",
+                contentDescription = stringResource(R.string.details_reload),
                 tint = if (uiState.isLoadingTmdb) Zinc400 else White,
             )
         }
 
         onCorrectMatch?.let { correct ->
             IconButton(onClick = correct) {
-                Icon(Icons.Filled.Edit, contentDescription = "Corriger la correspondance TMDB", tint = White)
+                Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.details_fix_match), tint = White)
             }
         }
 
         if (uiState.isPlayable) {
             IconButton(onClick = onShowSubtitleSheet) {
-                Icon(AppIcons.ClosedCaption, contentDescription = "Sous-titres", tint = White)
+                Icon(AppIcons.ClosedCaption, contentDescription = stringResource(R.string.subtitles), tint = White)
             }
         }
     }
 }
 
+@Composable
 private fun playLabel(uiState: DetailsUiState, videoGroup: VideoItem?): String {
     val position = Formatters.formatDuration(uiState.watchPositionMs / 1000L)
     val isStarted = uiState.watchPositionMs > 0L
     if (videoGroup?.isSeriesGroup == true || videoGroup?.isTvSeries == true) {
-        val episode = uiState.activeEpisodeLabel ?: "Ép. ${uiState.activeEpisodeNumber ?: 1}"
-        return if (isStarted) "REPRENDRE $episode ($position)" else "LECTURE $episode"
+        val episode = uiState.activeEpisodeLabel ?: stringResource(
+            R.string.details_episode_short,
+            uiState.activeEpisodeNumber ?: 1,
+        )
+        return if (isStarted) {
+            stringResource(R.string.details_resume_episode, episode, position)
+        } else {
+            stringResource(R.string.details_play_episode, episode)
+        }
     }
-    return if (isStarted) "REPRENDRE À $position" else "LECTURE"
+    return if (isStarted) stringResource(R.string.details_resume_at, position) else stringResource(R.string.details_play)
 }
 
 @Composable
@@ -461,7 +470,7 @@ private fun PlayButton(label: String, isPlayable: Boolean, onClick: () -> Unit) 
     ) {
         Icon(Icons.Filled.PlayArrow, contentDescription = null)
         Text(
-            text = if (isPlayable) label else "FICHIER INTROUVABLE",
+            text = if (isPlayable) label else stringResource(R.string.details_file_missing),
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 4.dp),
         )
@@ -481,7 +490,7 @@ private fun DetailsRefreshStatus(uiState: DetailsUiState) {
     if (uiState.refreshSuccess) {
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Métadonnées actualisées",
+            text = stringResource(R.string.details_updated),
             color = Color(0xFF4CAF50),
             style = MaterialTheme.typography.bodySmall,
         )
@@ -490,7 +499,7 @@ private fun DetailsRefreshStatus(uiState: DetailsUiState) {
     uiState.tmdbError?.let { error ->
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = error,
+            text = error.asString(),
             color = Red400,
             style = MaterialTheme.typography.bodySmall,
         )
@@ -510,7 +519,7 @@ private fun DetailsSynopsisSection(overview: String?) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (isSynopsisExpanded) "RÉDUIRE" else "LIRE LA SUITE",
+                text = if (isSynopsisExpanded) stringResource(R.string.details_collapse) else stringResource(R.string.details_expand),
                 color = Red400,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
@@ -573,7 +582,7 @@ private fun DetailsEpisodesHeader(
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
         Text(
-            text = "ÉPISODES",
+            text = stringResource(R.string.details_episodes),
             color = White,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
@@ -589,7 +598,7 @@ private fun DetailsEpisodesHeader(
                     FilterChip(
                         selected = selectedSeason == seasonNum,
                         onClick = { onSelectSeason(seasonNum) },
-                        label = { Text("Saison $seasonNum") },
+                        label = { Text(stringResource(R.string.details_season, seasonNum)) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = Red600,
                             selectedLabelColor = White,
@@ -665,7 +674,7 @@ private fun EpisodeItemRow(
                     }
                     Icon(
                         Icons.Filled.PlayArrow,
-                        contentDescription = "Lecture",
+                        contentDescription = stringResource(R.string.action_play),
                         tint = White.copy(alpha = 0.9f),
                         modifier = Modifier
                             .size(24.dp)
@@ -707,7 +716,7 @@ private fun EpisodeItemRow(
                         when {
                             ep.isWatched -> {
                                 Text(
-                                    text = "Vu",
+                                    text = stringResource(R.string.status_watched),
                                     color = WatchedGreen,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
@@ -715,7 +724,7 @@ private fun EpisodeItemRow(
                             }
                             ep.progressPercent > 0f -> {
                                 Text(
-                                    text = "En cours (${(ep.progressPercent * 100).toInt()}%)",
+                                    text = stringResource(R.string.details_in_progress, (ep.progressPercent * 100).toInt()),
                                     color = Red400,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
@@ -723,7 +732,7 @@ private fun EpisodeItemRow(
                             }
                             else -> {
                                 Text(
-                                    text = "Non commencé",
+                                    text = stringResource(R.string.details_not_started),
                                     color = Zinc400,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
@@ -742,7 +751,7 @@ private fun EpisodeItemRow(
                 IconButton(onClick = onToggleWatched) {
                     Icon(
                         Icons.Filled.Check,
-                        contentDescription = if (ep.isWatched) "Marquer non vu" else "Marquer vu",
+                        contentDescription = if (ep.isWatched) stringResource(R.string.details_mark_unwatched) else stringResource(R.string.details_mark_watched),
                         tint = if (ep.isWatched) WatchedGreen else Zinc300.copy(alpha = 0.4f),
                     )
                 }
@@ -750,7 +759,7 @@ private fun EpisodeItemRow(
                 IconButton(onClick = onToggleExpanded) {
                     Icon(
                         if (ep.isExpanded) AppIcons.ExpandLess else AppIcons.ExpandMore,
-                        contentDescription = "Détails de l'épisode",
+                        contentDescription = stringResource(R.string.details_episode_info),
                         tint = White,
                     )
                 }
@@ -762,7 +771,7 @@ private fun EpisodeItemRow(
                         .fillMaxWidth()
                         .padding(top = 8.dp),
                 ) {
-                    val overviewText = ep.tmdbEpisode?.overview?.takeIf { it.isNotBlank() } ?: "Aucun résumé disponible."
+                    val overviewText = ep.tmdbEpisode?.overview?.takeIf { it.isNotBlank() } ?: stringResource(R.string.details_no_overview)
                     Text(text = overviewText, color = Zinc300, style = MaterialTheme.typography.bodySmall)
                     Spacer(modifier = Modifier.height(8.dp))
 
@@ -772,17 +781,17 @@ private fun EpisodeItemRow(
                         shape = RoundedCornerShape(4.dp),
                         modifier = Modifier.padding(bottom = 6.dp),
                     ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = "Lecture", tint = White)
+                        Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.action_play), tint = White)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Lecture", color = White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.action_play), color = White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        text = "Fichier : ${ep.video.fileName}",
+                        text = stringResource(R.string.details_file, ep.video.fileName),
                         color = Zinc300.copy(alpha = 0.7f),
                         style = MaterialTheme.typography.labelSmall,
                     )
                     Text(
-                        text = "Taille : ${Formatters.formatSize(ep.video.size)}",
+                        text = stringResource(R.string.details_size, Formatters.formatSize(ep.video.size)),
                         color = Zinc300.copy(alpha = 0.7f),
                         style = MaterialTheme.typography.labelSmall,
                     )
@@ -793,7 +802,7 @@ private fun EpisodeItemRow(
                             colors = ButtonDefaults.buttonColors(containerColor = Zinc800),
                             shape = RoundedCornerShape(4.dp),
                         ) {
-                            Text("Réinitialiser la progression", color = Red400, style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(R.string.details_reset_progress), color = Red400, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

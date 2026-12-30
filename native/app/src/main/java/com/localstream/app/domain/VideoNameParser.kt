@@ -3,6 +3,9 @@ package com.localstream.app.domain
 import com.localstream.app.domain.model.SeriesInfo
 
 object VideoNameParser {
+
+    /** Identifiant des séries sans titre reconnaissable, enregistré dans l'historique et les listes. */
+    const val UNKNOWN_SERIES = "Série Inconnue"
     /** Conteneurs lus par ExoPlayer. */
     val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "ts", "mpg", "mpeg", "3gp", "flv")
     val VIDEO_EXT_REGEX = Regex("\\.(${VIDEO_EXTENSIONS.joinToString("|")})$", RegexOption.IGNORE_CASE)
@@ -58,7 +61,7 @@ object VideoNameParser {
                 .replace(SERIES_SEPARATORS_REGEX, " ")
                 .trim()
                 .replace(SERIES_TRAILING_DASH_SPACE_REGEX, "")
-            if (seriesName.isEmpty()) seriesName = "Série Inconnue"
+            if (seriesName.isEmpty()) seriesName = UNKNOWN_SERIES
             return SeriesInfo(seriesName = seriesName, season = sStr.toIntOrNull(), episode = eStr.toIntOrNull())
         }
         return parseFolderSeriesInfo(fileName, fullPath)
@@ -67,7 +70,7 @@ object VideoNameParser {
     private fun parseFolderSeriesInfo(fileName: String, fullPath: String?): SeriesInfo {
         val folders = parentFolder(fullPath.orEmpty()).split('/').filter { it.isNotEmpty() }
         val match = folders.lastOrNull()?.let(SEASON_FOLDER_REGEX::find) ?: return SeriesInfo()
-        val seriesName = match.groupValues[1].ifEmpty { folders.getOrNull(folders.size - 2) ?: "Série Inconnue" }
+        val seriesName = match.groupValues[1].ifEmpty { folders.getOrNull(folders.size - 2) ?: UNKNOWN_SERIES }
         return SeriesInfo(
             seriesName = seriesName,
             season = match.groupValues[2].toIntOrNull(),

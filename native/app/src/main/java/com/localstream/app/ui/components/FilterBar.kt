@@ -23,9 +23,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.localstream.app.R
 import com.localstream.app.domain.model.ResolutionFilter
 import com.localstream.app.domain.model.SortBy
 import com.localstream.app.domain.model.TmdbGenre
@@ -68,21 +70,21 @@ fun LibraryFilterBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FilterMenuChip(
-            label = "Trier",
+            label = stringResource(R.string.filter_sort),
             value = sortByLabel(sortBy),
             items = SortByOptions,
             itemLabel = { sortByLabel(it) },
             onSelect = onSortBy,
         )
         FilterMenuChip(
-            label = "Genre",
-            value = filterGenre?.let { TmdbGenre.getGenreName(it) } ?: "Tous les genres",
+            label = stringResource(R.string.filter_genre),
+            value = genreLabel(filterGenre),
             items = GenreOptions,
-            itemLabel = { it?.let(TmdbGenre::getGenreName) ?: "Tous les genres" },
+            itemLabel = { genreLabel(it) },
             onSelect = onFilterGenre,
         )
         FilterMenuChip(
-            label = "Qualité",
+            label = stringResource(R.string.filter_quality),
             value = resolutionLabel(filterResolution),
             items = ResolutionOptions,
             itemLabel = { resolutionLabel(it) },
@@ -96,7 +98,7 @@ private fun <T> FilterMenuChip(
     label: String,
     value: String,
     items: List<T>,
-    itemLabel: (T) -> String,
+    itemLabel: @Composable (T) -> String,
     onSelect: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -113,7 +115,7 @@ private fun <T> FilterMenuChip(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Text(
-                text = "$label : ",
+                text = stringResource(R.string.filter_label, label) + " ",
                 color = Zinc400,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -149,15 +151,17 @@ private fun <T> FilterMenuChip(
     }
 }
 
+@Composable
 private fun sortByLabel(sortBy: SortBy): String = when (sortBy) {
-    SortBy.ALPHA -> "A-Z"
-    SortBy.DATE -> "Date d'ajout"
-    SortBy.SIZE -> "Taille"
-    SortBy.DURATION -> "Durée"
+    SortBy.ALPHA -> stringResource(R.string.sort_alpha)
+    SortBy.DATE -> stringResource(R.string.sort_date)
+    SortBy.SIZE -> stringResource(R.string.sort_size)
+    SortBy.DURATION -> stringResource(R.string.sort_duration)
 }
 
+@Composable
 private fun resolutionLabel(filter: ResolutionFilter): String = when (filter) {
-    ResolutionFilter.ALL -> "Toutes"
+    ResolutionFilter.ALL -> stringResource(R.string.quality_all)
     ResolutionFilter.FOUR_K -> "4K / 2160p"
     ResolutionFilter.TWO_K -> "2K / 1440p"
     ResolutionFilter.ONE_THOUSAND_EIGHTY_P -> "1080p"

@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.localstream.app.R
 import com.localstream.app.di.AppContainer
 import com.localstream.app.domain.PlaybackResolver
 import com.localstream.app.domain.model.VideoItem
@@ -23,7 +24,6 @@ import kotlinx.coroutines.launch
 
 private const val VLC_PACKAGE = "org.videolan.vlc"
 private const val WATCHED_RATIO = 0.90
-private const val NO_EXTERNAL_PLAYER_MESSAGE = "Aucune application compatible n'est installée."
 
 /** Position renvoyée par un lecteur externe à sa fermeture. */
 data class ExternalPlaybackResult(val positionMs: Long, val durationMs: Long, val isCompleted: Boolean)
@@ -102,14 +102,14 @@ internal fun openExternally(
 ) {
     val uri = videoUri(request.video)
     if (uri == null) {
-        Toast.makeText(context, PlayerViewModel.MISSING_FILE_MESSAGE, Toast.LENGTH_LONG).show()
+        Toast.makeText(context, R.string.error_missing_file, Toast.LENGTH_LONG).show()
         return
     }
     val hasOpened = listOf(packageName, "").distinct().any { target ->
         // ActivityNotFoundException, ou SecurityException si l'application refuse l'appel.
         runCatching { launch(externalPlayerIntent(uri, request, target)) }.isSuccess
     }
-    if (!hasOpened) Toast.makeText(context, NO_EXTERNAL_PLAYER_MESSAGE, Toast.LENGTH_LONG).show()
+    if (!hasOpened) Toast.makeText(context, R.string.error_no_external_player, Toast.LENGTH_LONG).show()
 }
 
 private fun externalPlayerIntent(uri: Uri, request: ExternalPlayback.Request, packageName: String): Intent =

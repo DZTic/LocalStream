@@ -3,6 +3,7 @@ package com.localstream.app.data.repository
 import com.localstream.app.data.db.dao.TmdbMetadataDao
 import com.localstream.app.data.db.entity.TmdbMetadataEntity
 import com.localstream.app.data.remote.tmdb.TmdbApi
+import com.localstream.app.data.remote.tmdb.dto.TmdbBelongsToCollectionDto
 import com.localstream.app.data.remote.tmdb.dto.TmdbEpisodeDto
 import com.localstream.app.data.remote.tmdb.dto.TmdbMovieDetailsDto
 import com.localstream.app.data.remote.tmdb.dto.TmdbSearchResponse
@@ -38,8 +39,14 @@ class TmdbCacheUpdateTest {
     }
     private val film = VideoItem(name = "Film.mkv")
 
-    private fun TestScope.repository(concurrency: Int = 4) =
-        TmdbRepository(api, dao, settings, maxConcurrentRequests = concurrency, episodeScope = backgroundScope)
+    private fun TestScope.repository(concurrency: Int = 4, language: String = "fr-FR") = TmdbRepository(
+        tmdbApi = api,
+        tmdbMetadataDao = dao,
+        settingsRepository = settings,
+        maxConcurrentRequests = concurrency,
+        episodeScope = backgroundScope,
+        languageProvider = { language },
+    )
 
     private fun daysAgo(days: Int) = System.currentTimeMillis() - days * 24L * 3600 * 1000
 
@@ -62,6 +69,24 @@ class TmdbCacheUpdateTest {
         api.results = emptyList()
         assertTrue(repository.fetchMetadataForVideo(film, forceRefresh = true).isFailure)
         assertEquals("Nouveau", repository.getCachedMetadata("Film.mkv")?.title)
+    }
+
+    @Test
+    fun `another language translates known titles without searching them again`() = runTest {
+        cache("Film.mkv", """{"queryKey":"Film.mkv","title":"Titre","tmdbId":7,"mediaType":"movie","collectionId":5,"collectionName":"La Saga"}""", days = 1)
+        cache("Autre.mkv", TmdbRepository.NOT_FOUND_JSON, days = 1)
+        assertEquals(emptyList<VideoItem>(), repository().findExpired(listOf(film)))
+
+        val repository = repository(language = "en-US")
+        repository.prewarmCache()
+        assertEquals(listOf(film), repository.findExpired(listOf(film, VideoItem(name = "Autre.mkv"))))
+        val translated = repository.fetchMetadataForVideo(film, forceRefresh = true).getOrThrow()
+
+        assertEquals("Titre en-US", translated.title)
+        // La saga garde son nom : il sert d'identifiant dans les listes et l'historique.
+        assertEquals("La Saga", translated.collectionName)
+        assertEquals(0, api.searches)
+        assertEquals(emptyList<VideoItem>(), repository.findExpired(listOf(film)))
     }
 
     @Test
@@ -166,7 +191,15 @@ class TmdbCacheUpdateTest {
             apiKey: String,
             language: String,
             overrideKey: String?,
-        ) = TmdbMovieDetailsDto(movieId)
+        ) = if (movieId == TRANSLATED_ID) {
+            TmdbMovieDetailsDto(
+                id = movieId,
+                title = "Titre $language",
+                belongsToCollection = TmdbBelongsToCollectionDto(id = 5, name = "Saga $language"),
+            )
+        } else {
+            TmdbMovieDetailsDto(movieId)
+        }
 
         override suspend fun getSeason(
             tvId: Long,
@@ -191,5 +224,9 @@ class TmdbCacheUpdateTest {
                 .build()
             return HttpException(Response.error<Unit>("".toResponseBody(), raw))
         }
+    }
+
+    private companion object {
+        const val TRANSLATED_ID = 7L
     }
 }
