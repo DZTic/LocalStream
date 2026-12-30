@@ -196,6 +196,7 @@ class MediaStoreScanner(
         if (Formatters.isInPersonalFolder(video.path)) return video
         val seriesInfo = VideoNameParser.parseSeriesInfo(video.name, video.path)
         return video.copy(
+            name = VideoNameParser.videoId(video.name, video.path),
             seriesName = seriesInfo.seriesName,
             season = seriesInfo.season,
             episode = seriesInfo.episode,
@@ -210,7 +211,7 @@ class MediaStoreScanner(
         if (folder.isEmpty()) return emptyList()
         // MediaStore donne accès aux fichiers des autres apps ; le dossier, à ceux qu'il n'a pas indexés.
         return (querySubtitles(video, folder) + listSubtitleFiles(folder))
-            .filter { it.folder == folder && VideoNameParser.subtitleSuffix(it.name, video.name) != null }
+            .filter { it.folder == folder && VideoNameParser.subtitleSuffix(it.name, video.fileName) != null }
             .distinctBy { it.name }
             .sortedBy { it.name }
     }
@@ -221,7 +222,7 @@ class MediaStoreScanner(
             arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DATA),
             "${MediaStore.Files.FileColumns.DATA} LIKE ? AND ${MediaStore.Files.FileColumns.SIZE} > 0",
             // Nom d'origine, pas en minuscules : LIKE ne rapproche pas « É » et « é ».
-            arrayOf("$folder/${video.name.substringBeforeLast('.')}%"),
+            arrayOf("$folder/${video.fileName.substringBeforeLast('.')}%"),
             null,
         ) ?: return emptyList()
         return cursor.use { c ->
@@ -269,7 +270,7 @@ class MediaStoreScanner(
                     val resolution = Formatters.getResolution(file.name)
                     VideoItem(
                         url = "file://${file.absolutePath}",
-                        name = file.name,
+                        name = VideoNameParser.videoId(file.name, file.absolutePath),
                         type = "video/${file.extension}",
                         size = file.length(),
                         path = file.absolutePath,

@@ -18,7 +18,7 @@ object TitleCleaner {
 
     @Suppress("ReturnCount")
     fun extractYear(filename: String): Int? {
-        val nameWithoutExt = filename.replace(EXTENSION_REGEX, "")
+        val nameWithoutExt = VideoNameParser.fileName(filename).replace(EXTENSION_REGEX, "")
         val parenMatch = YEAR_IN_PAREN_REGEX.find(nameWithoutExt)
         if (parenMatch != null) {
             return parenMatch.groupValues[1].toIntOrNull()
@@ -28,7 +28,7 @@ object TitleCleaner {
     }
 
     fun getCleanTitle(filename: String): String {
-        var title = filename.replace(EXTENSION_REGEX, "")
+        var title = VideoNameParser.fileName(filename).replace(EXTENSION_REGEX, "")
         title = title.replace(SEASON_EPISODE_CLEAN_REGEX, "")
         title = title.replace(YEAR_SUFFIX_REGEX, "")
         title = title.replace(SEPARATORS_REGEX, " ")

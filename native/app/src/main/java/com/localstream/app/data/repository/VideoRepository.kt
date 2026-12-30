@@ -47,15 +47,16 @@ class VideoRepository(
         // Keep the committed catalogue intact until the scan succeeds. Only the
         // first visible batch is previewed, avoiding repeated grouping of all pages.
         var previewPublished = groupedVideos.isNotEmpty() || onInitialContent == null
-        val scanned = mediaScanner.scanVideoFiles { batch ->
+        val scanned = mediaScanner.scanVideoFiles { scannedBatch ->
             if (!previewPublished) {
+                val batch = scannedBatch.withUniqueNames()
                 val preview = VideoGrouper.groupVideos(batch.withoutHidden(), movieCollections, releaseDates, rules.included)
                 if (preview.isNotEmpty()) {
                     previewPublished = true
                     onInitialContent?.invoke(preview, batch)
                 }
             }
-        }
+        }.withUniqueNames()
         val grouped = mediaScanner.scanAndGroup(
             whitelistedVideos = rules.included,
             movieCollections = movieCollections,
@@ -88,6 +89,20 @@ class VideoRepository(
 
     private fun List<VideoItem>.withoutHidden(): List<VideoItem> =
         if (rules.hidden.isEmpty()) this else filterNot { it.name in rules.hidden }
+
+    /**
+     * Fichiers de même nom dans plusieurs dossiers : le plus ancien garde ce nom, et donc son
+     * historique ; les autres sont identifiés par leur chemin.
+     */
+    private fun List<VideoItem>.withUniqueNames(): List<VideoItem> {
+        val owners = HashMap<String, VideoItem>(size)
+        for (video in sortedBy { it.mediaStoreId ?: Long.MAX_VALUE }) owners.getOrPut(video.name) { video }
+        if (owners.size == size) return this
+        return map { video ->
+            val isOwner = owners[video.name] === video || video.path.isEmpty()
+            if (isOwner) video else video.copy(name = video.path.trimStart('/'))
+        }
+    }
 
     fun isHiddenByUser(name: String): Boolean = name in rules.hidden
 

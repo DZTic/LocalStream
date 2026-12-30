@@ -158,7 +158,7 @@ class LibraryViewModel(
                         rules = rules,
                         forceRefresh = forceRefresh,
                         onInitialContent = ::publishScanPreview,
-                    )
+                    ).also { watchStateRepository.adoptLegacyNames(videoRepository.getRawVideos()) }
                 }
                 publishVideos(grouped)
 

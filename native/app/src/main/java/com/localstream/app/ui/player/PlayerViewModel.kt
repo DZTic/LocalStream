@@ -247,7 +247,7 @@ class PlayerViewModel(
     private suspend fun loadLocalSubtitles(video: VideoItem): List<SubtitleTrackUiState> =
         withContext(container.ioDispatcher) {
             val suffixes = container.videoRepository.findSubtitles(video)
-                .associateWith { VideoNameParser.subtitleSuffix(it.name, video.name).orEmpty() }
+                .associateWith { VideoNameParser.subtitleSuffix(it.name, video.fileName).orEmpty() }
             val deviceLanguage = Locale.getDefault().language
             // Le suffixe le plus court : « fr » plutôt que « fr.forced ».
             val preferred = suffixes.filterValues { it.isEmpty() || it.startsWith(deviceLanguage) }

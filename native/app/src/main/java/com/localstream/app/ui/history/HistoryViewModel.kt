@@ -9,6 +9,7 @@ import com.localstream.app.data.db.entity.WatchedItemEntity
 import com.localstream.app.di.AppContainer
 import com.localstream.app.domain.TitleCleaner
 import com.localstream.app.domain.VideoGrouper
+import com.localstream.app.domain.VideoNameParser
 import com.localstream.app.domain.VideoUiSelectors
 import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.model.VideoItem
@@ -270,7 +271,9 @@ class HistoryViewModel(
         val shownNames = remainingNames.filterNot(container.videoRepository::isHiddenByUser)
         val orphanDummyVideos = shownNames.map { name ->
             val raw = context.rawVideos.find { it.name == name || it.path == name }
-            raw ?: VideoItem(name = name, url = "", path = "", size = 0, duration = 0)
+            raw ?: VideoNameParser.parseSeriesInfo(VideoNameParser.fileName(name), name).let { info ->
+                VideoItem(name = name, seriesName = info.seriesName, season = info.season, episode = info.episode)
+            }
         }
         val groupedOrphans = VideoGrouper.groupVideos(
             videos = orphanDummyVideos,

@@ -465,7 +465,7 @@ private fun DetailsTechMetadataChips(videoGroup: VideoItem?) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         videoGroup?.let { item ->
-            val res = Formatters.getResolution(item.name)
+            val res = item.resolution.ifEmpty { Formatters.getResolution(item.fileName) }
             if (res.isNotBlank()) {
                 Text(
                     text = res,
@@ -713,7 +713,7 @@ private fun EpisodeItemRow(
                         Text("Lecture", color = White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        text = "Fichier : ${ep.video.name}",
+                        text = "Fichier : ${ep.video.fileName}",
                         color = Zinc300.copy(alpha = 0.7f),
                         style = MaterialTheme.typography.labelSmall,
                     )

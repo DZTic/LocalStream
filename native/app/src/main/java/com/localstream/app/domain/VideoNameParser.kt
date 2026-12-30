@@ -26,6 +26,19 @@ object VideoNameParser {
     private val SERIES_TRAILING_DASH_SPACE_REGEX = Regex("[\\s\\-]+$")
     private val LEADING_DIGITS_REGEX = Regex("^(\\d+)")
 
+    /**
+     * Identifiant d'une vidéo : son nom de fichier, qui survit à un déplacement. Un épisode nommé
+     * d'après son seul numéro (« 01 - Pilot.mkv ») y ajoute les dossiers de sa série et de sa saison.
+     */
+    fun videoId(fileName: String, path: String): String {
+        if (SEASON_EPISODE_REGEX.containsMatchIn(fileName) || !isInSeasonFolder(path)) return fileName
+        return parentFolder(path).split('/').takeLast(2).joinToString("/") + "/$fileName"
+    }
+
+    /** Nom de fichier contenu dans un identifiant de vidéo (voir [videoId]). */
+    fun fileName(videoId: String): String =
+        if ('/' in videoId && VIDEO_EXT_REGEX.containsMatchIn(videoId)) videoId.substringAfterLast('/') else videoId
+
     fun videoBaseName(fileName: String): String =
         fileName.replace(EXTENSION_DOT_WORD_REGEX, "").lowercase()
 
