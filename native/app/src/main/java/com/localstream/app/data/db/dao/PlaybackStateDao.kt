@@ -29,6 +29,9 @@ interface PlaybackStateDao {
     @Query("DELETE FROM playback_state WHERE name = :name")
     suspend fun deleteByName(name: String)
 
+    @Query("DELETE FROM playback_state WHERE name IN (:names)")
+    suspend fun deleteByNames(names: List<String>)
+
     @Query("DELETE FROM playback_state")
     suspend fun deleteAll()
 

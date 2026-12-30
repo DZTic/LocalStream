@@ -1,7 +1,9 @@
 package com.localstream.app.ui.library
 
 import com.localstream.app.data.remote.tmdb.TmdbApi
+import com.localstream.app.data.remote.tmdb.dto.TmdbMovieDetailsDto
 import com.localstream.app.data.remote.tmdb.dto.TmdbSearchResponse
+import com.localstream.app.data.remote.tmdb.dto.TmdbSearchResultDto
 import com.localstream.app.data.repository.SettingsRepository
 import com.localstream.app.data.repository.TmdbRepository
 import com.localstream.app.data.repository.VideoRepository
@@ -19,6 +21,7 @@ import com.localstream.app.domain.model.VideoItem
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -43,7 +46,10 @@ class LibraryRefreshTest {
     private val dispatcher = StandardTestDispatcher()
     private val scanner = CountingScanner()
     private val api = FakeTmdbApi()
-    private val settings = SettingsRepository()
+    private val language = MutableStateFlow("fr-FR")
+    private val settings = object : SettingsRepository() {
+        override val metadataLanguage = language
+    }
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -134,10 +140,31 @@ class LibraryRefreshTest {
         assertEquals(1, scanner.scans)
     }
 
+    @Test
+    fun `choosing another language updates the titles without a new scan`() = runTest(dispatcher) {
+        api.results = listOf(TmdbSearchResultDto(id = 1, title = "Inception", mediaType = "movie"))
+        settings.saveTmdbApiKey("key")
+        val library = libraryViewModel()
+        library.refreshLibrary()
+        advanceUntilIdle()
+        assertEquals("fr-FR", library.uiState.value.metadata.getValue("Inception.mkv").title)
+
+        language.value = "en-US"
+        advanceUntilIdle()
+        assertEquals("en-US", library.uiState.value.metadata.getValue("Inception.mkv").title)
+        assertEquals(1, scanner.scans)
+        assertEquals(1, api.calls)
+    }
+
     private fun libraryViewModel() = LibraryViewModel(
         videoRepository = VideoRepository(scanner),
         watchStateRepository = WatchStateRepository(NoOpWatchedItemDao(), NoOpPlaybackStateDao()),
-        tmdbRepository = TmdbRepository(api, NoOpTmdbMetadataDao(), settings),
+        tmdbRepository = TmdbRepository(
+            tmdbApi = api,
+            tmdbMetadataDao = NoOpTmdbMetadataDao(),
+            settingsRepository = settings,
+            languageProvider = { language.value },
+        ),
         settingsRepository = settings,
         ioDispatcher = dispatcher,
         computationDispatcher = dispatcher,
@@ -163,6 +190,14 @@ class LibraryRefreshTest {
         val keys = mutableSetOf<String>()
         var calls = 0
         var failure: Exception? = null
+        var results = emptyList<TmdbSearchResultDto>()
+
+        override suspend fun getMovieDetails(
+            movieId: Long,
+            apiKey: String,
+            language: String,
+            overrideKey: String?,
+        ) = TmdbMovieDetailsDto(movieId, title = language)
 
         override suspend fun searchMulti(
             apiKey: String,
@@ -173,7 +208,7 @@ class LibraryRefreshTest {
             calls++
             keys += apiKey
             failure?.let { throw it }
-            return TmdbSearchResponse()
+            return TmdbSearchResponse(results)
         }
     }
 

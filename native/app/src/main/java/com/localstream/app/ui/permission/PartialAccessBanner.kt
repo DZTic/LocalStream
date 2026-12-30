@@ -17,9 +17,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.localstream.app.R
 import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc900
@@ -42,17 +44,17 @@ fun PartialAccessBanner(modifier: Modifier = Modifier) {
             .padding(start = 16.dp, top = 12.dp, end = 8.dp),
     ) {
         Text(
-            text = "Accès limité à certaines vidéos",
+            text = stringResource(R.string.partial_access_title),
             color = White,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
         )
         Row {
             TextButton(onClick = { launcher.launch(StoragePermissions.required) }) {
-                Text(text = "Modifier la sélection", color = Red400, fontWeight = FontWeight.Bold)
+                Text(text = stringResource(R.string.partial_access_edit), color = Red400, fontWeight = FontWeight.Bold)
             }
             TextButton(onClick = { openAppSettings(context) }) {
-                Text(text = "Tout autoriser", color = Red400, fontWeight = FontWeight.Bold)
+                Text(text = stringResource(R.string.partial_access_allow_all), color = Red400, fontWeight = FontWeight.Bold)
             }
         }
     }

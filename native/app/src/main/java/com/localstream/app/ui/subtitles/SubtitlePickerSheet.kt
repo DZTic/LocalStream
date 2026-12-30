@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import com.localstream.app.R
+import com.localstream.app.ui.asString
 import com.localstream.app.ui.theme.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.localstream.app.domain.model.SubtitleInfo
@@ -74,13 +77,13 @@ fun SubtitlePickerSheet(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
             Text(
-                text = "Sous-titres",
+                text = stringResource(R.string.subtitles),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = White,
             )
             targetLabel?.let {
-                Text(text = "Pour $it", color = White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium)
+                Text(text = stringResource(R.string.subtitles_for, it), color = White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -98,12 +101,12 @@ fun SubtitlePickerSheet(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("OpenSubtitles", color = if (selectedTab == 0) Red400 else White) },
+                    text = { Text(stringResource(R.string.settings_opensubtitles_title), color = if (selectedTab == 0) Red400 else White) },
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Sur l'appareil", color = if (selectedTab == 1) Red400 else White) },
+                    text = { Text(stringResource(R.string.subtitles_on_device), color = if (selectedTab == 1) Red400 else White) },
                 )
             }
 
@@ -118,7 +121,7 @@ fun SubtitlePickerSheet(
                     OutlinedTextField(
                         value = uiState.searchQuery.ifBlank { initialQuery },
                         onValueChange = onQueryChange,
-                        placeholder = { Text("Titre de la vidéo", color = White.copy(alpha = 0.5f)) },
+                        placeholder = { Text(stringResource(R.string.subtitles_query), color = White.copy(alpha = 0.5f)) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = White,
                             unfocusedTextColor = White,
@@ -130,21 +133,22 @@ fun SubtitlePickerSheet(
                     IconButton(
                         onClick = { onSearch(uiState.searchQuery.ifBlank { initialQuery }) },
                     ) {
-                        Icon(Icons.Filled.Search, contentDescription = "Rechercher", tint = Red600)
+                        Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.action_search), tint = Red600)
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                val error = uiState.error
                 if (uiState.isSearching || uiState.isDownloading) {
                     Box(modifier = Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Red600)
                     }
-                } else if (uiState.error != null) {
-                    Text(text = uiState.error, color = Red400, style = MaterialTheme.typography.bodyMedium)
+                } else if (error != null) {
+                    Text(text = error.asString(), color = Red400, style = MaterialTheme.typography.bodyMedium)
                 } else if (uiState.searchResults.isEmpty()) {
                     Text(
-                        text = "Aucun sous-titre trouvé.",
+                        text = stringResource(R.string.subtitles_none_found),
                         color = White.copy(alpha = 0.6f),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(vertical = 16.dp),
@@ -172,7 +176,7 @@ fun SubtitlePickerSheet(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
                 ) {
                     Icon(AppIcons.FolderOpen, contentDescription = null, tint = Red600)
-                    Text("Sélectionner un fichier (.srt, .vtt)", color = White, modifier = Modifier.padding(start = 8.dp))
+                    Text(stringResource(R.string.subtitles_pick_file), color = White, modifier = Modifier.padding(start = 8.dp))
                 }
             }
 
@@ -197,10 +201,10 @@ private fun SubtitleItemRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = item.filename, color = White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(text = "Langue : ${item.language.uppercase()}", color = White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
+            Text(text = stringResource(R.string.subtitles_language, item.language.uppercase()), color = White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall)
         }
         IconButton(onClick = onDownload) {
-            Icon(AppIcons.CloudDownload, contentDescription = "Télécharger", tint = Red600)
+            Icon(AppIcons.CloudDownload, contentDescription = stringResource(R.string.action_download), tint = Red600)
         }
     }
 }

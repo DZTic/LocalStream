@@ -3,21 +3,24 @@ package com.localstream.app.ui.player
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Tracks
+import com.localstream.app.R
+import com.localstream.app.ui.UiText
+import com.localstream.app.ui.uiText
 
 /** Cause d'un échec de lecture, dite clairement. Le code technique est affiché à part. */
-internal fun playbackErrorMessage(errorCode: Int): String = when (errorCode) {
+internal fun playbackErrorMessage(errorCode: Int): UiText = when (errorCode) {
     PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
     PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> PlayerViewModel.MISSING_FILE_MESSAGE
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-        "Connexion impossible. Vérifiez votre réseau et l'adresse de la vidéo."
+        uiText(R.string.error_connection)
     PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
     PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE ->
-        "Ce lien n'est pas accessible ou ne mène pas à une vidéo."
-    in PARSING_ERRORS -> "Le fichier est endommagé, ou son format n'est pas pris en charge."
-    in DECODING_ERRORS -> "Cet appareil ne sait pas décoder cette vidéo. Un lecteur externe y arrivera peut-être."
-    in AUDIO_ERRORS -> "Le son de cette vidéo n'a pas pu être lu."
-    else -> "La lecture a échoué."
+        uiText(R.string.error_bad_link)
+    in PARSING_ERRORS -> uiText(R.string.error_damaged)
+    in DECODING_ERRORS -> uiText(R.string.error_decoding)
+    in AUDIO_ERRORS -> uiText(R.string.error_audio)
+    else -> uiText(R.string.error_playback)
 }
 
 private val PARSING_ERRORS = 3000..3999
@@ -35,10 +38,9 @@ internal fun unsupportedTrackNotice(tracks: Tracks): PlayerNotice? {
     }
     val codec = tracks.groups.first { it.type == missingType }.getTrackFormat(0).sampleMimeType
         ?.substringAfterLast('/')?.removePrefix("vnd.")?.uppercase()
-    val subject = if (missingType == C.TRACK_TYPE_AUDIO) "Le son" else "L'image"
-    val format = codec?.let { " (format $it)" }.orEmpty()
+    val message = if (missingType == C.TRACK_TYPE_AUDIO) R.string.notice_no_sound else R.string.notice_no_image
     return PlayerNotice(
-        text = "$subject de cette vidéo$format ne peut pas être décodé par cet appareil.",
+        text = uiText(message, codec?.let(UiText::Raw) ?: uiText(R.string.format_unknown)),
         offersExternalPlayer = true,
     )
 }

@@ -33,9 +33,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.localstream.app.R
 import com.localstream.app.ui.theme.AppIcons
 import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
@@ -75,7 +77,7 @@ fun TracksSelectionSheet(
                 .padding(horizontal = 20.dp, vertical = 12.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Text("Pistes Audio & Volume", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.player_audio_title), color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
 
             Row(
@@ -86,8 +88,8 @@ fun TracksSelectionSheet(
                     .padding(vertical = 4.dp),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Boost de volume / Clarté", color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Amplifie les dialogues faibles", color = Color.Gray, fontSize = 12.sp)
+                    Text(stringResource(R.string.player_boost), color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.player_boost_hint), color = Color.Gray, fontSize = 12.sp)
                 }
                 Switch(
                     checked = isAudioBoostEnabled,
@@ -104,7 +106,7 @@ fun TracksSelectionSheet(
             Spacer(modifier = Modifier.height(8.dp))
 
             if (audioTracks.isEmpty()) {
-                Text("Aucune piste audio détectée", color = Color.Gray, fontSize = 14.sp)
+                Text(stringResource(R.string.player_no_audio), color = Color.Gray, fontSize = 14.sp)
             } else {
                 audioTracks.forEach { track ->
                     Row(
@@ -126,7 +128,7 @@ fun TracksSelectionSheet(
             }
 
             Spacer(modifier = Modifier.height(20.dp))
-            Text("Sous-titres", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.subtitles), color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
 
             Row(
@@ -141,7 +143,7 @@ fun TracksSelectionSheet(
                     onClick = { onSelectSubtitle(null) },
                     colors = RadioButtonDefaults.colors(selectedColor = Red600),
                 )
-                Text("Désactivés", color = White, fontSize = 14.sp)
+                Text(stringResource(R.string.player_subtitles_off), color = White, fontSize = 14.sp)
             }
 
             subtitleTracks.forEach { track ->
@@ -158,7 +160,7 @@ fun TracksSelectionSheet(
                         colors = RadioButtonDefaults.colors(selectedColor = Red600),
                     )
                     Text(
-                        text = if (track.isExternal) "${track.label} (Fichier externe)" else track.label,
+                        text = if (track.isExternal) stringResource(R.string.track_external, track.label) else track.label,
                         color = White,
                         fontSize = 14.sp,
                     )
@@ -186,7 +188,7 @@ fun TracksSelectionSheet(
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, tint = White)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Fichier local", color = White, fontSize = 12.sp)
+                    Text(stringResource(R.string.player_local_file), color = White, fontSize = 12.sp)
                 }
 
                 Button(
@@ -196,7 +198,7 @@ fun TracksSelectionSheet(
                 ) {
                     Icon(AppIcons.CloudDownload, contentDescription = null, tint = White)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("OpenSubtitles", color = White, fontSize = 12.sp)
+                    Text(stringResource(R.string.settings_opensubtitles_title), color = White, fontSize = 12.sp)
                 }
             }
             Spacer(modifier = Modifier.height(24.dp))
@@ -204,17 +206,22 @@ fun TracksSelectionSheet(
     }
 }
 
-private val SUBTITLE_SCALES = listOf("Petite" to 0.8f, "Normale" to 1f, "Grande" to 1.3f, "Très grande" to 1.6f)
+private val SUBTITLE_SCALES = listOf(
+    R.string.size_small to 0.8f,
+    R.string.size_normal to 1f,
+    R.string.size_large to 1.3f,
+    R.string.size_very_large to 1.6f,
+)
 
 @Composable
 private fun SubtitleScaleControls(scale: Float, onSelectScale: (Float) -> Unit) {
-    Text("Taille des sous-titres", color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    Text(stringResource(R.string.player_subtitle_size), color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-        SUBTITLE_SCALES.forEach { (label, value) ->
+        SUBTITLE_SCALES.forEach { (labelId, value) ->
             FilterChip(
                 selected = scale == value,
                 onClick = { onSelectScale(value) },
-                label = { Text(label) },
+                label = { Text(stringResource(labelId)) },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = Red600,
                     selectedLabelColor = White,
@@ -233,7 +240,7 @@ private fun SubtitleOffsetControls(
     onResetSubtitleOffset: () -> Unit,
 ) {
     Column {
-        Text("Synchronisation sous-titres", color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.player_subtitle_sync), color = White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Spacer(modifier = Modifier.height(6.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -262,7 +269,7 @@ private fun SubtitleOffsetControls(
                 modifier = Modifier
                     .clickable(
                         enabled = subtitleOffsetMs != 0L,
-                        onClickLabel = "Remettre à zéro",
+                        onClickLabel = stringResource(R.string.player_reset_zero),
                         onClick = onResetSubtitleOffset,
                     )
                     .minimumInteractiveComponentSize()

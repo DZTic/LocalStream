@@ -20,6 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import com.localstream.app.R
+import com.localstream.app.domain.model.EpisodeLabel
+import com.localstream.app.ui.components.asString
+import com.localstream.app.ui.components.localizedTitle
 import com.localstream.app.ui.theme.AppIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,12 +94,12 @@ fun HistoryScreen(
         AlertDialog(
             onDismissRequest = { showManualAddDialog = false },
             containerColor = Zinc900,
-            title = { Text("Ajouter au vu", color = White, fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.history_add_title), color = White, fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = manualTitle,
                     onValueChange = { manualTitle = it },
-                    placeholder = { Text("Titre du film ou de la série", color = White.copy(alpha = 0.5f)) },
+                    placeholder = { Text(stringResource(R.string.history_add_hint), color = White.copy(alpha = 0.5f)) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = White,
                         unfocusedTextColor = White,
@@ -114,12 +120,12 @@ fun HistoryScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Red600),
                 ) {
-                    Text("Ajouter", color = White)
+                    Text(stringResource(R.string.action_add), color = White)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showManualAddDialog = false }) {
-                    Text("Annuler", color = White)
+                    Text(stringResource(R.string.action_cancel), color = White)
                 }
             },
         )
@@ -160,7 +166,7 @@ fun HistoryScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Text(
-                    text = "Historique",
+                    text = stringResource(R.string.tab_history),
                     color = White,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
@@ -173,12 +179,12 @@ fun HistoryScreen(
                         shape = RoundedCornerShape(4.dp),
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null)
-                        Text("Ajouter", modifier = Modifier.padding(start = 4.dp))
+                        Text(stringResource(R.string.action_add), modifier = Modifier.padding(start = 4.dp))
                     }
 
                     if (uiState.items.isNotEmpty()) {
                         IconButton(onClick = { showClearDialog = true }) {
-                            Icon(AppIcons.DeleteSweep, contentDescription = "Vider l'historique", tint = White)
+                            Icon(AppIcons.DeleteSweep, contentDescription = stringResource(R.string.history_clear), tint = White)
                         }
                     }
                 }
@@ -186,7 +192,7 @@ fun HistoryScreen(
 
             if (uiState.items.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Aucun élément dans l'historique.", color = White.copy(alpha = 0.6f))
+                    Text(stringResource(R.string.history_empty), color = White.copy(alpha = 0.6f))
                 }
             } else {
                 LazyVerticalGrid(
@@ -219,21 +225,20 @@ private fun ClearHistoryDialog(itemCount: Int, onConfirm: () -> Unit, onDismiss:
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Zinc900,
-        title = { Text("Vider l'historique ?", color = White, fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.history_clear_question), color = White, fontWeight = FontWeight.Bold) },
         text = {
             Text(
-                text = "Les $itemCount titres de l'historique perdront leur état « vu » et leur position de " +
-                    "lecture. Vos vidéos ne sont pas supprimées. Cette action est définitive.",
+                text = pluralStringResource(R.plurals.history_clear_text, itemCount, itemCount),
                 color = White.copy(alpha = 0.8f),
             )
         },
         confirmButton = {
             Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = Red600)) {
-                Text("Tout effacer", color = White)
+                Text(stringResource(R.string.history_clear_confirm), color = White)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Annuler", color = White) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = White) }
         },
     )
 }
@@ -285,7 +290,7 @@ private fun HistoryItemCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = item.cleanTitle,
+                            text = localizedTitle(item.cleanTitle),
                             color = Zinc400,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -296,7 +301,7 @@ private fun HistoryItemCard(
                     }
                 }
                 if (item.isSeriesGroup) {
-                    val badgeText = if (item.isTvSeries) "Série" else "Saga"
+                    val badgeText = if (item.isTvSeries) stringResource(R.string.type_series) else stringResource(R.string.type_saga)
                     Text(
                         text = badgeText.uppercase(),
                         color = White,
@@ -310,7 +315,7 @@ private fun HistoryItemCard(
                 }
                 if (!item.isAvailableOnDisk) {
                     Text(
-                        text = "Non disponible",
+                        text = stringResource(R.string.history_unavailable),
                         color = White,
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier
@@ -337,17 +342,17 @@ private fun HistoryItemCard(
 
             Column(modifier = Modifier.padding(8.dp)) {
                 Text(
-                    text = item.cleanTitle,
+                    text = localizedTitle(item.cleanTitle),
                     color = White,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!item.episodeLabel.isNullOrEmpty()) {
+                if (item.episodeLabel != null) {
                     Text(
-                        text = item.episodeLabel,
-                        color = if (item.episodeLabel.startsWith("En cours")) Red400 else Zinc400,
+                        text = item.episodeLabel.asString(),
+                        color = if (item.episodeLabel.state == EpisodeLabel.State.IN_PROGRESS) Red400 else Zinc400,
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -363,7 +368,7 @@ private fun HistoryItemCard(
                     IconButton(onClick = onToggleForceAvailable, modifier = Modifier.size(48.dp)) {
                         Icon(
                             if (item.isForceAvailable) AppIcons.Cloud else AppIcons.CloudOff,
-                            contentDescription = if (item.isForceAvailable) "Ne plus marquer disponible" else "Marquer disponible",
+                            contentDescription = if (item.isForceAvailable) stringResource(R.string.history_unmark_available) else stringResource(R.string.history_mark_available),
                             tint = if (item.isForceAvailable) Red600 else White.copy(alpha = 0.7f),
                             modifier = Modifier.size(18.dp),
                         )
@@ -371,7 +376,7 @@ private fun HistoryItemCard(
                     IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
                         Icon(
                             Icons.Filled.Delete,
-                            contentDescription = "Retirer ${item.cleanTitle} de l'historique",
+                            contentDescription = stringResource(R.string.history_remove, item.cleanTitle),
                             tint = White.copy(alpha = 0.7f),
                             modifier = Modifier.size(18.dp),
                         )

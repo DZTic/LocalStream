@@ -28,10 +28,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.localstream.app.R
 import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
@@ -60,7 +62,7 @@ fun EpisodesSelectionSheet(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
             Text(
-                text = "Épisodes",
+                text = stringResource(R.string.player_episodes),
                 color = White,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
@@ -69,7 +71,7 @@ fun EpisodesSelectionSheet(
 
             if (episodes.isEmpty()) {
                 Text(
-                    text = "Aucun autre épisode disponible.",
+                    text = stringResource(R.string.player_no_other_episode),
                     color = Color.Gray,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(vertical = 16.dp),

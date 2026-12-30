@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +47,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
+import com.localstream.app.R
 import com.localstream.app.domain.TitleCleaner
 import com.localstream.app.domain.VideoUiSelectors
 import com.localstream.app.domain.model.TmdbMetadata
@@ -241,7 +243,7 @@ fun HeroSection(
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                     Text(
-                        text = "Lecture",
+                        text = stringResource(R.string.action_play),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 4.dp),
                     )
@@ -256,7 +258,7 @@ fun HeroSection(
                 ) {
                     Icon(Icons.Filled.Info, contentDescription = null)
                     Text(
-                        text = "Plus d'infos",
+                        text = stringResource(R.string.hero_more_info),
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 4.dp),
                     )

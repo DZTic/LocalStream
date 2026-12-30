@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.localstream.app.R
 import com.localstream.app.ui.theme.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,13 +69,13 @@ fun PermissionScreen(
                 .padding(bottom = 24.dp),
         )
         Text(
-            text = "Accès au stockage",
+            text = stringResource(R.string.permission_title),
             color = White,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "LocalStream a besoin d'accéder à vos dossiers pour scanner et afficher vos vidéos. Veuillez accorder les permissions nécessaires pour continuer.",
+            text = stringResource(R.string.permission_text),
             color = Zinc400,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
@@ -86,7 +88,7 @@ fun PermissionScreen(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = "ACCORDER L'ACCÈS",
+                text = stringResource(R.string.permission_grant),
                 fontWeight = FontWeight.Black,
                 fontSize = 12.sp,
                 letterSpacing = 1.sp,
@@ -100,10 +102,10 @@ fun PermissionScreen(
                 .fillMaxWidth()
                 .padding(top = 12.dp),
         ) {
-            Text(text = "Ouvrir les réglages système", color = White, fontSize = 12.sp)
+            Text(text = stringResource(R.string.permission_settings), color = White, fontSize = 12.sp)
         }
         Text(
-            text = "Si la demande n'apparaît plus, activez la permission dans les réglages système.",
+            text = stringResource(R.string.permission_hint),
             color = Zinc400,
             fontSize = 12.sp,
             textAlign = TextAlign.Center,

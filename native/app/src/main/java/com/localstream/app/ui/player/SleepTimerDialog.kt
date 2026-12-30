@@ -16,9 +16,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.localstream.app.R
 import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
@@ -42,7 +44,7 @@ fun SleepTimerDialog(
         shape = RoundedCornerShape(16.dp),
         title = {
             Text(
-                text = "Minuteur de veille",
+                text = stringResource(R.string.player_sleep_timer),
                 color = White,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -54,7 +56,7 @@ fun SleepTimerDialog(
                     val mins = remainingSeconds / SECONDS_PER_MINUTE
                     val secs = remainingSeconds % SECONDS_PER_MINUTE
                     Text(
-                        text = "Arrêt prévu dans %02d:%02d".format(mins, secs),
+                        text = stringResource(R.string.player_stop_in, "%02d:%02d".format(mins, secs)),
                         color = Red400,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -63,7 +65,7 @@ fun SleepTimerDialog(
                 }
 
                 Text(
-                    text = "Mettre en pause automatiquement après :",
+                    text = stringResource(R.string.player_timer_prompt),
                     color = White.copy(alpha = 0.8f),
                     fontSize = 14.sp,
                 )
@@ -112,13 +114,13 @@ fun SleepTimerDialog(
                     onClick = onCancelTimer,
                     colors = ButtonDefaults.buttonColors(containerColor = Red600),
                 ) {
-                    Text("Désactiver", color = White)
+                    Text(stringResource(R.string.action_disable), color = White)
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Fermer", color = White.copy(alpha = 0.7f))
+                Text(stringResource(R.string.action_close), color = White.copy(alpha = 0.7f))
             }
         },
     )

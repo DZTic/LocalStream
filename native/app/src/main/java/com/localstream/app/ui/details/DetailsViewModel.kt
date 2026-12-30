@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.localstream.app.R
 import com.localstream.app.data.db.entity.PlaybackStateEntity
 import com.localstream.app.di.AppContainer
 import com.localstream.app.domain.PlaybackResolver
@@ -14,11 +15,14 @@ import com.localstream.app.domain.model.PlaylistInfo
 import com.localstream.app.domain.model.TmdbEpisode
 import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.model.VideoItem
+import com.localstream.app.ui.UiText
+import com.localstream.app.ui.toUiText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,7 +54,7 @@ data class DetailsUiState(
     val availableSeasons: List<Int> = listOf(1),
     val episodes: List<EpisodeUiState> = emptyList(),
     val isLoadingTmdb: Boolean = false,
-    val tmdbError: String? = null,
+    val tmdbError: UiText? = null,
     val refreshSuccess: Boolean = false,
 ) {
     /** Titre dont l'affiche peut être corrigée : la série, ou le film en cours d'une saga. */
@@ -68,7 +72,7 @@ data class DetailsUiState(
 
 private data class TmdbRefreshFeedback(
     val isLoading: Boolean,
-    val error: String?,
+    val error: UiText?,
     val success: Boolean,
 )
 
@@ -81,7 +85,7 @@ class DetailsViewModel(
     private val selectedSeasonFlow = MutableStateFlow(1)
     private val expandedEpisodesFlow = MutableStateFlow<Set<String>>(emptySet())
     private val isLoadingTmdbFlow = MutableStateFlow(false)
-    private val tmdbErrorFlow = MutableStateFlow<String?>(null)
+    private val tmdbErrorFlow = MutableStateFlow<UiText?>(null)
     private val refreshSuccessFlow = MutableStateFlow(false)
     private val cachedMetadataFlow = MutableStateFlow<TmdbMetadata?>(null)
     private val cachedEpisodesFlow = MutableStateFlow<Map<String, TmdbEpisode>>(emptyMap())
@@ -265,7 +269,7 @@ class DetailsViewModel(
             tmdbError = refreshFeedback.error,
             refreshSuccess = refreshFeedback.success,
         )
-    }.stateIn(
+    }.flowOn(container.computationDispatcher).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = DetailsUiState(),
@@ -288,30 +292,15 @@ class DetailsViewModel(
         val currentGroup = uiState.value.videoGroup ?: return
         val targetWatched = !uiState.value.isWatched
         viewModelScope.launch {
-            container.watchStateRepository.setWatched(currentGroup.name, targetWatched)
-            currentGroup.episodes?.forEach { ep ->
-                container.watchStateRepository.setWatched(ep.name, targetWatched)
-            }
+            container.watchStateRepository.markSeriesWatched(currentGroup, targetWatched)
         }
     }
 
     fun toggleEpisodeWatched(episodeName: String) {
         val currentGroup = uiState.value.videoGroup ?: return
+        val episode = currentGroup.episodes?.find { it.name == episodeName } ?: return
         viewModelScope.launch {
-            val episodes = currentGroup.episodes ?: emptyList()
-            val ep = episodes.find { it.name == episodeName } ?: return@launch
-            val isEpWatched = container.watchStateRepository.getWatched(ep.name)
-            val newEpWatched = !isEpWatched
-            container.watchStateRepository.setWatched(ep.name, newEpWatched)
-
-            val updatedEpisodes = episodes.map { item ->
-                if (item.name == ep.name) newEpWatched else container.watchStateRepository.getWatched(item.name)
-            }
-            if (updatedEpisodes.all { it }) {
-                container.watchStateRepository.setWatched(currentGroup.name, true)
-            } else {
-                container.watchStateRepository.setWatched(currentGroup.name, false)
-            }
+            container.watchStateRepository.toggleEpisodeWatched(currentGroup, episode)
         }
     }
 
@@ -361,7 +350,7 @@ class DetailsViewModel(
                 kotlinx.coroutines.delay(REFRESH_FEEDBACK_DURATION_MS)
                 refreshSuccessFlow.value = false
             } else {
-                tmdbErrorFlow.value = result.exceptionOrNull()?.message ?: "Erreur de récupération TMDB"
+                tmdbErrorFlow.value = result.exceptionOrNull().toUiText(R.string.error_tmdb_refresh)
                 isLoadingTmdbFlow.value = false
             }
         }

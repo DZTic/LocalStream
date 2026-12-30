@@ -41,6 +41,8 @@ object TitleCleaner {
 }
 
 object Formatters {
+
+    private const val UNKNOWN_DURATION = "–"
     private val TRAILING_ZEROS_REGEX = Regex("\\.?0+$")
 
     private val suspectPaths = listOf(
@@ -99,7 +101,7 @@ object Formatters {
     }
 
     fun formatDuration(seconds: Long): String {
-        if (seconds <= 0L) return "Inconnue"
+        if (seconds <= 0L) return UNKNOWN_DURATION
         val h = seconds / 3600
         val m = (seconds % 3600) / 60
         return if (h > 0) "${h}h ${m}m" else "${m}m"

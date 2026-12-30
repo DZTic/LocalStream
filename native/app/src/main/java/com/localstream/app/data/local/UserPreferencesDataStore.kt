@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /** Extension property — cr\u00e9e un DataStore par [Context], singleton. */
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
@@ -69,6 +71,15 @@ class UserPreferencesDataStore(private val context: Context) {
         ds.edit { it[Keys.FORCE_AVAILABLE_JSON] = json }
     }
 
+    suspend fun updateForceAvailable(change: (Set<String>) -> Set<String>) {
+        ds.edit { prefs ->
+            val current = runCatching {
+                Json.decodeFromString<List<String>>(prefs[Keys.FORCE_AVAILABLE_JSON].orEmpty()).toSet()
+            }.getOrDefault(emptySet())
+            prefs[Keys.FORCE_AVAILABLE_JSON] = Json.encodeToString(change(current).toList())
+        }
+    }
+
     // -------- Pr\u00e9f\u00e9rences lecteur --------
 
     val videoPlayerMode: Flow<String> = ds.data.map { prefs ->
@@ -94,6 +105,22 @@ class UserPreferencesDataStore(private val context: Context) {
 
     suspend fun saveAutoPlayNext(enabled: Boolean) {
         ds.edit { it[Keys.AUTO_PLAY_NEXT] = enabled }
+    }
+
+    // -------- Langue des contenus --------
+
+    /** Langue des métadonnées TMDB, vide pour celle du téléphone. */
+    val metadataLanguage: Flow<String> = ds.data.map { it[Keys.METADATA_LANGUAGE].orEmpty() }
+
+    suspend fun saveMetadataLanguage(tag: String) {
+        ds.edit { it[Keys.METADATA_LANGUAGE] = tag }
+    }
+
+    /** Langue des sous-titres cherchés en ligne, vide pour celle du téléphone. */
+    val subtitleLanguage: Flow<String> = ds.data.map { it[Keys.SUBTITLE_LANGUAGE].orEmpty() }
+
+    suspend fun saveSubtitleLanguage(tag: String) {
+        ds.edit { it[Keys.SUBTITLE_LANGUAGE] = tag }
     }
 
     // -------- Choix faits dans le lecteur --------
@@ -133,6 +160,8 @@ class UserPreferencesDataStore(private val context: Context) {
         val EXTERNAL_PLAYER_PACKAGE = stringPreferencesKey("external_player_package")
         val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next")
         val PLAYBACK_PREFERENCES_JSON = stringPreferencesKey("playback_preferences_json")
+        val METADATA_LANGUAGE = stringPreferencesKey("metadata_language")
+        val SUBTITLE_LANGUAGE = stringPreferencesKey("subtitle_language")
         val LEGACY_IMPORT_DONE = booleanPreferencesKey("legacy_import_done")
         val TMDB_BANNER_DISMISSED = booleanPreferencesKey("tmdb_banner_dismissed")
     }

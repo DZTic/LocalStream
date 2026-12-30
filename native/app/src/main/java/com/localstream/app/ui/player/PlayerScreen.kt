@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -90,13 +91,13 @@ import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
-import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.localstream.app.LocalStreamApplication
+import com.localstream.app.R
 import com.localstream.app.data.local.SubtitleImporter
 import com.localstream.app.domain.PlaybackResolver
+import com.localstream.app.ui.asString
 import com.localstream.app.ui.subtitles.SubtitlePickerSheet
 import com.localstream.app.ui.subtitles.SubtitlePickerViewModel
 import com.localstream.app.ui.theme.AppIcons
@@ -106,6 +107,7 @@ import com.localstream.app.ui.theme.Red600
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc800
 import com.localstream.app.ui.theme.Zinc900
+import com.localstream.app.ui.uiText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.roundToInt
@@ -127,6 +129,8 @@ fun PlayerScreen(
     },
 ) {
     val context = LocalContext.current
+    val videoDescription = stringResource(R.string.player_video)
+    val toggleControlsLabel = stringResource(R.string.player_toggle_controls)
     val appContainer = (context.applicationContext as LocalStreamApplication).container
     val activity = context as? Activity
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -188,17 +192,7 @@ fun PlayerScreen(
     var dragStartSeekPos by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(Unit) {
-        try {
-            audioManager?.let { am ->
-                val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                if (maxVol > 0) {
-                    val curVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
-                    val curPct = ((curVol.toFloat() / maxVol) * 100f).coerceIn(0f, 100f)
-                    viewModel.setInitialVolumePercent(curPct)
-                }
-            }
-        } catch (_: Exception) {
-        }
+        audioManager?.musicVolumePercent()?.let(viewModel::setInitialVolumePercent)
         isVolumeInitialized = true
     }
 
@@ -426,19 +420,23 @@ fun PlayerScreen(
                         if (trackType == C.TRACK_TYPE_AUDIO) {
                             val audioChannels = when (format.channelCount) {
                                 1 -> "Mono"
-                                2 -> "Stéréo"
+                                2 -> context.getString(R.string.track_stereo)
                                 6 -> "5.1"
                                 8 -> "7.1"
-                                else -> if (format.channelCount > 0) "${format.channelCount} ch" else null
+                                else -> if (format.channelCount > 0) context.getString(R.string.track_channels, format.channelCount) else null
                             }
                             val audioCodec = format.sampleMimeType?.substringAfterLast('/')?.uppercase()
-                            val richLabel = buildString {
-                                append(format.label ?: format.language ?: "Piste ${i + 1}")
+                            val baseLabel = buildString {
+                                append(format.label ?: format.language ?: context.getString(R.string.track_number, i + 1))
                                 val extras = listOfNotNull(audioChannels, audioCodec).joinToString(", ")
                                 if (extras.isNotBlank()) {
                                     append(" ($extras)")
                                 }
-                                if (!group.isTrackSupported(i)) append(" – non pris en charge")
+                            }
+                            val richLabel = if (group.isTrackSupported(i)) {
+                                baseLabel
+                            } else {
+                                context.getString(R.string.track_unsupported, baseLabel)
                             }
                             audioList.add(
                                 AudioTrackUiState(
@@ -450,7 +448,7 @@ fun PlayerScreen(
                                 )
                             )
                         } else if (trackType == C.TRACK_TYPE_TEXT) {
-                            val label = format.label ?: format.language ?: "Piste ${i + 1}"
+                            val label = format.label ?: format.language ?: context.getString(R.string.track_number, i + 1)
                             subList.add(
                                 SubtitleTrackUiState(
                                     id = id,
@@ -543,7 +541,7 @@ fun PlayerScreen(
             exoPlayer.playWhenReady = true
         } catch (e: IllegalStateException) {
             // Lien d'un type sans module de lecture (DASH…) : ExoPlayer lève l'erreur au lieu de la signaler.
-            viewModel.setErrorMessage("Ce type de lien n'est pas pris en charge.", e.message)
+            viewModel.setErrorMessage(uiText(R.string.error_link_type), e.message)
         }
     }
 
@@ -602,8 +600,8 @@ fun PlayerScreen(
             .fillMaxSize()
             .background(Black)
             .semantics {
-                contentDescription = "Vidéo"
-                onClick(label = "Afficher ou masquer les commandes") {
+                contentDescription = videoDescription
+                onClick(label = toggleControlsLabel) {
                     viewModel.toggleControlsVisibility()
                     true
                 }
@@ -639,7 +637,9 @@ fun PlayerScreen(
                             }
                         },
                         onDragStart = {
-                            dragStartVolume = uiState.volumePercent
+                            // Les boutons du téléphone ont pu changer le volume depuis le dernier geste.
+                            audioManager?.musicVolumePercent()?.let(viewModel::setInitialVolumePercent)
+                            dragStartVolume = viewModel.uiState.value.volumePercent
                             val curB = uiState.brightnessPercent
                             dragStartBrightness = if (curB >= 0f) curB else getScreenBrightness(activity)
                             dragStartSeekPos = pendingSeekTargetMs ?: exoPlayer.currentPosition
@@ -683,7 +683,7 @@ fun PlayerScreen(
     ) {
         AndroidView(
             factory = { ctx ->
-                PlayerView(ctx).apply {
+                RatioPlayerView(ctx).apply {
                     player = exoPlayer
                     useController = false
                     layoutParams = ViewGroup.LayoutParams(
@@ -710,13 +710,7 @@ fun PlayerScreen(
                 playerView.subtitleView?.setFractionalTextSize(
                     SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 0.95f * uiState.subtitleScale,
                 )
-                playerView.resizeMode = when (uiState.aspectRatioMode) {
-                    AspectRatioMode.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    AspectRatioMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                    AspectRatioMode.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                    AspectRatioMode.RATIO_16_9 -> AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
-                    AspectRatioMode.RATIO_4_3 -> AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT
-                }
+                playerView.applyAspectRatio(uiState.aspectRatioMode, isInPictureInPicture)
             },
             modifier = Modifier.fillMaxSize(),
         )
@@ -753,14 +747,14 @@ fun PlayerScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Erreur de lecture",
+                        text = stringResource(R.string.player_error_title),
                         color = White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = errorMsg,
+                        text = errorMsg.asString(),
                         color = Color.LightGray,
                         fontSize = 14.sp,
                     )
@@ -782,14 +776,14 @@ fun PlayerScreen(
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Red600),
                         ) {
-                            Text("Réessayer", color = White)
+                            Text(stringResource(R.string.action_retry), color = White)
                         }
                         if (uiState.errorMessage != PlayerViewModel.MISSING_FILE_MESSAGE) {
                             Button(
                                 onClick = openInExternalPlayer,
                                 colors = ButtonDefaults.buttonColors(containerColor = Zinc800),
                             ) {
-                                Text("Lecteur externe", color = White)
+                                Text(stringResource(R.string.player_external), color = White)
                             }
                         }
                     }
@@ -889,7 +883,7 @@ fun PlayerScreen(
                     .padding(24.dp)
                     .background(Zinc900.copy(alpha = 0.8f), CircleShape),
             ) {
-                Icon(Icons.Filled.Lock, contentDescription = "Déverrouiller", tint = Red600)
+                Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.player_unlock), tint = Red600)
             }
         }
 
@@ -984,7 +978,7 @@ private fun ResumeBanner(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Reprise à ${formatTimeMs(positionMs)}",
+                text = stringResource(R.string.player_resumed_at, formatTimeMs(positionMs)),
                 color = White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -994,14 +988,14 @@ private fun ResumeBanner(
                 colors = ButtonDefaults.buttonColors(containerColor = Red600),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
             ) {
-                Text("Recommencer", color = White, fontSize = 12.sp)
+                Text(stringResource(R.string.player_restart), color = White, fontSize = 12.sp)
             }
             IconButton(
                 onClick = onDismiss,
             ) {
                 Icon(
                     imageVector = Icons.Filled.Close,
-                    contentDescription = "Fermer",
+                    contentDescription = stringResource(R.string.action_close),
                     tint = White.copy(alpha = 0.8f),
                     modifier = Modifier.size(20.dp),
                 )
@@ -1027,22 +1021,28 @@ private fun PlayerNoticeCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = notice.text,
+                text = notice.text.asString(),
                 color = White,
                 fontSize = 14.sp,
                 modifier = Modifier.weight(1f, fill = false).padding(vertical = 12.dp),
             )
             if (notice.offersExternalPlayer) {
                 TextButton(onClick = onOpenExternalPlayer) {
-                    Text("Lecteur externe", color = Red400, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.player_external), color = Red400, fontWeight = FontWeight.Bold)
                 }
             }
             IconButton(onClick = onDismiss) {
-                Icon(Icons.Filled.Close, contentDescription = "Fermer", tint = White)
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_close), tint = White)
             }
         }
     }
 }
+
+/** Volume réel de la lecture, de 0 à 100. */
+private fun AudioManager.musicVolumePercent(): Float? = runCatching {
+    val max = getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+    if (max > 0) getStreamVolume(AudioManager.STREAM_MUSIC) * 100f / max else null
+}.getOrNull()
 
 @Suppress("CyclomaticComplexMethod", "ReturnCount")
 private fun getScreenBrightness(activity: Activity?): Float {

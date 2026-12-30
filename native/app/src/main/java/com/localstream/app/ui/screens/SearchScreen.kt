@@ -33,10 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.localstream.app.R
 import com.localstream.app.domain.model.VideoDisplayData
 import com.localstream.app.domain.PlaybackResolver
 import com.localstream.app.domain.model.VideoItem
@@ -87,14 +89,14 @@ fun SearchScreen(
                 ) {
                     Icon(
                         Icons.Filled.PlayArrow,
-                        contentDescription = "Lancer",
+                        contentDescription = stringResource(R.string.search_launch),
                         tint = Red600,
                         modifier = Modifier.size(32.dp),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Lancer le flux vidéo",
+                            text = stringResource(R.string.search_stream),
                             color = White,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.bodyLarge,
@@ -108,7 +110,7 @@ fun SearchScreen(
                         )
                         if (trimmedQuery.startsWith("http://")) {
                             Text(
-                                text = "Connexion non chiffrée : à réserver à votre réseau local.",
+                                text = stringResource(R.string.search_unencrypted),
                                 color = White,
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -120,7 +122,7 @@ fun SearchScreen(
 
         if (query.isNotBlank() && !isUrl) {
             Text(
-                text = "Résultats pour \"$query\"",
+                text = stringResource(R.string.search_results, query),
                 color = White,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
@@ -132,7 +134,7 @@ fun SearchScreen(
             EmptySearchHint()
         } else if (results.isEmpty()) {
             if (!isUrl) Text(
-                text = "Aucun résultat trouvé pour \"$query\"",
+                text = stringResource(R.string.search_no_results, query),
                 color = Zinc400,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
@@ -167,21 +169,21 @@ private fun SearchTopBar(
         IconButton(onClick = onBack) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Retour",
+                contentDescription = stringResource(R.string.action_back),
                 tint = White,
             )
         }
         TextField(
             value = query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Rechercher un titre...", color = Zinc400) },
+            placeholder = { Text(stringResource(R.string.search_hint), color = Zinc400) },
             leadingIcon = {
                 Icon(Icons.Filled.Search, contentDescription = null, tint = White)
             },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Effacer", tint = White)
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_clear), tint = White)
                     }
                 }
             },
@@ -211,7 +213,7 @@ private fun SearchTopBar(
 @Composable
 private fun EmptySearchHint() {
     Text(
-        text = "Recherchez un film ou une série par son titre.",
+        text = stringResource(R.string.search_prompt),
         color = Zinc400,
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.padding(32.dp),

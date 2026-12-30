@@ -1,5 +1,6 @@
 package com.localstream.app.data.repository
 
+import com.localstream.app.data.ServiceException
 import com.localstream.app.data.db.dao.TmdbMetadataDao
 import com.localstream.app.data.db.entity.TmdbMetadataEntity
 import com.localstream.app.data.remote.tmdb.TmdbApi
@@ -515,7 +516,7 @@ class TmdbRepositoryTest {
     fun testTestApiKeyWithBlankKeyReturnsFailure() = runTest {
         val result = repository.testApiKey("   ")
         assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(result.exceptionOrNull() is ServiceException)
     }
 
     @Test

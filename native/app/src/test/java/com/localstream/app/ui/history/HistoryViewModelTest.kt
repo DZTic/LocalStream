@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import okhttp3.ResponseBody
@@ -70,6 +71,7 @@ class HistoryViewModelTest {
 
         viewModel.addManualTitle("Inception.2010.mkv")
         advanceUntilIdle()
+        runCurrent()
 
         assertTrue(watchedDao.items.value.any { it.name == "Inception" })
     }
@@ -138,6 +140,7 @@ class HistoryViewModelTest {
         val viewModel = HistoryViewModel(dummyContainer)
         backgroundScope.launch { viewModel.uiState.collect() }
         advanceUntilIdle()
+        runCurrent()
 
         val items = viewModel.uiState.value.items
         org.junit.Assert.assertEquals(2, items.size)
@@ -199,6 +202,7 @@ class HistoryViewModelTest {
         val viewModel = HistoryViewModel(dummyContainer)
         backgroundScope.launch { viewModel.uiState.collect() }
         advanceUntilIdle()
+        runCurrent()
 
         val items = viewModel.uiState.value.items
         org.junit.Assert.assertEquals(1, items.size)
@@ -252,6 +256,7 @@ class HistoryViewModelTest {
         val viewModel = HistoryViewModel(DummyContainer(watchRepo, osRepo, settingsRepo, videoRepo))
         backgroundScope.launch { viewModel.uiState.collect() }
         advanceUntilIdle()
+        runCurrent()
 
         val items = viewModel.uiState.value.items
         org.junit.Assert.assertEquals(listOf("Foo"), items.map { it.videoName })
@@ -292,15 +297,18 @@ class HistoryViewModelTest {
         val dummyContainer = DummyContainer(watchRepo, osRepo, settingsRepo, videoRepo)
         val viewModel = HistoryViewModel(dummyContainer)
         advanceUntilIdle()
+        runCurrent()
 
         viewModel.removeFromHistory("Breaking Bad")
         advanceUntilIdle()
+        runCurrent()
 
         assertTrue(watchedDao.items.value.none { it.name == "BB.S01E01.mkv" })
         assertTrue(playbackDao.items.value.none { it.name == "BB.S01E02.mkv" })
 
         viewModel.undoableActions.first().undo()
         advanceUntilIdle()
+        runCurrent()
         assertTrue(watchedDao.items.value.any { it.name == "BB.S01E01.mkv" && it.watched })
         assertTrue(playbackDao.items.value.any { it.name == "BB.S01E02.mkv" && it.positionMs == 1000L })
     }
@@ -372,6 +380,7 @@ class HistoryViewModelTest {
     private class FakePlaybackStateDao : PlaybackStateDao {
         val items = MutableStateFlow<List<PlaybackStateEntity>>(emptyList())
         override fun observeActivePlaybackStates(): Flow<List<PlaybackStateEntity>> = items
+        override suspend fun deleteByNames(names: List<String>) = names.forEach { deleteByName(it) }
         override suspend fun getRecentlyPlayed(limit: Int): List<PlaybackStateEntity> = items.value.take(limit)
         override suspend fun getAll(): List<PlaybackStateEntity> = items.value
         override suspend fun upsert(state: PlaybackStateEntity) {

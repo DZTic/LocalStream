@@ -4,13 +4,16 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.localstream.app.R
 import com.localstream.app.di.AppContainer
 import com.localstream.app.domain.TitleCleaner
 import com.localstream.app.domain.model.PlaylistInfo
 import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.model.VideoDisplayData
 import com.localstream.app.domain.model.VideoItem
+import com.localstream.app.ui.UiText
 import com.localstream.app.ui.components.UndoableAction
+import com.localstream.app.ui.uiText
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,14 +112,14 @@ class PlaylistsViewModel(
     }
 
     fun deletePlaylist(playlist: PlaylistInfo) {
-        changeWithUndo(playlist.id, "Liste supprimée : ${playlist.name}") {
+        changeWithUndo(playlist.id, uiText(R.string.playlist_deleted, playlist.name)) {
             container.playlistRepository.deletePlaylist(playlist.id)
             if (selectedPlaylistIdFlow.value == playlist.id) selectedPlaylistIdFlow.value = null
         }
     }
 
     fun removeFromPlaylist(playlistId: String, videoName: String) {
-        changeWithUndo(playlistId, "Titre retiré de la liste") {
+        changeWithUndo(playlistId, uiText(R.string.playlist_removed)) {
             container.playlistRepository.removeFromPlaylist(playlistId, videoName)
         }
     }
@@ -125,7 +128,7 @@ class PlaylistsViewModel(
         viewModelScope.launch { container.playlistRepository.moveInPlaylist(playlistId, videoName, toIndex) }
     }
 
-    private fun changeWithUndo(playlistId: String, message: String, change: suspend () -> Unit) {
+    private fun changeWithUndo(playlistId: String, message: UiText, change: suspend () -> Unit) {
         viewModelScope.launch {
             val snapshot = container.playlistRepository.snapshot(playlistId) ?: return@launch
             change()

@@ -17,6 +17,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import com.localstream.app.ui.asString
+import com.localstream.app.ui.settings.LanguageSection
 import com.localstream.app.ui.theme.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -197,7 +199,7 @@ fun SettingsScreen(
                                         strokeWidth = 2.dp,
                                         modifier = Modifier.size(16.dp),
                                     )
-                                    Text("Test...", color = White)
+                                    Text(stringResource(R.string.settings_testing), color = White)
                                 }
                             } else {
                                 Text(stringResource(R.string.settings_tmdb_test_key_button), color = White)
@@ -218,7 +220,7 @@ fun SettingsScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(
-                                    text = msg,
+                                    text = msg.asString(),
                                     color = if (isSuccess) White else Red400,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold,
@@ -314,10 +316,9 @@ fun SettingsScreen(
                             }
                         }
 
-                        val isConnected = uiState.osLoginStatus == "Connecté" 
                         Text(
-                            text = stringResource(R.string.settings_opensubtitles_status, uiState.osLoginStatus),
-                            color = if (isConnected) White else Red400,
+                            text = stringResource(R.string.settings_opensubtitles_status, uiState.osLoginStatus.asString()),
+                            color = if (uiState.isOsConnected) White else Red400,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
                         )
@@ -325,7 +326,9 @@ fun SettingsScreen(
                 }
             }
 
-            // Section Lecteur Vid?o
+            LanguageSection(viewModel)
+
+            // Section lecteur vidéo
             Card(colors = CardDefaults.cardColors(containerColor = Zinc900), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

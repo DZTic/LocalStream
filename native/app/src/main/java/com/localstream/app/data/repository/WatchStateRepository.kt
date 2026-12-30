@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.map
 
 private const val RECENTLY_WATCHED_LIMIT = 30
 
+/** SQLite limite le nombre de paramètres d'une requête. */
+private const val MAX_QUERY_NAMES = 500
+
 /**
  * Repository de l'état de visionnage : "vu/non vu" et progression de lecture.
  *
@@ -22,6 +25,8 @@ private const val RECENTLY_WATCHED_LIMIT = 30
 class WatchStateRepository(
     private val watchedItemDao: WatchedItemDao,
     private val playbackStateDao: PlaybackStateDao,
+    /** Regroupe des écritures : tout est enregistré ou rien, et les écrans ne sont prévenus qu'une fois. */
+    private val transaction: suspend (block: suspend () -> Unit) -> Unit = { block -> block() },
 ) {
 
     // -------- Watched --------
@@ -69,22 +74,30 @@ class WatchStateRepository(
         return next
     }
 
-    /** Marque tous les épisodes d'une série comme vus / non vus. */
-    suspend fun markSeriesWatched(series: VideoItem, watched: Boolean) {
-        val episodes = series.episodes.orEmpty()
+    /** Marque une série ou une saga et tous ses épisodes comme vus / non vus. */
+    suspend fun markSeriesWatched(series: VideoItem, watched: Boolean) = transaction {
+        val videos = listOf(series) + series.episodes.orEmpty()
         if (watched) {
             watchedItemDao.upsertAll(
-                episodes.map { ep ->
-                    WatchedItemEntity(name = ep.name, watched = true, mediaStoreId = ep.mediaStoreId)
-                }
+                videos.map { WatchedItemEntity(name = it.name, watched = true, mediaStoreId = it.mediaStoreId) },
             )
         } else {
-            val names = episodes.map { it.name }
-            if (names.isNotEmpty()) {
-                watchedItemDao.deleteByNames(names)
-            }
+            deleteWatched(videos.map { it.name })
         }
     }
+
+    /** Inverse l'état d'un épisode ; [series] est vue quand tous ses épisodes le sont. */
+    suspend fun toggleEpisodeWatched(series: VideoItem, episode: VideoItem) = transaction {
+        val watchedMap = getWatchedMap()
+        val isWatched = watchedMap[episode.name] != true
+        setWatched(episode.name, isWatched, episode.mediaStoreId)
+        val isSeriesWatched = isWatched &&
+            series.episodes.orEmpty().all { it.name == episode.name || watchedMap[it.name] == true }
+        setWatched(series.name, isSeriesWatched)
+    }
+
+    private suspend fun deleteWatched(names: Collection<String>) =
+        names.chunked(MAX_QUERY_NAMES).forEach { watchedItemDao.deleteByNames(it) }
 
     // -------- Progression --------
 
@@ -169,6 +182,11 @@ class WatchStateRepository(
         playbackStateDao.deleteByName(videoName)
     }
 
+    suspend fun clearProgress(names: Collection<String>) = transaction { deleteProgress(names) }
+
+    private suspend fun deleteProgress(names: Collection<String>) =
+        names.chunked(MAX_QUERY_NAMES).forEach { playbackStateDao.deleteByNames(it) }
+
     /**
      * L'état des épisodes « 01 - Pilot.mkv » était enregistré sous ce seul nom, commun à toutes les
      * séries. Il est recopié une fois sous leur nouvel identifiant (voir VideoNameParser.videoId).
@@ -180,30 +198,39 @@ class WatchStateRepository(
             .groupBy({ it.fileName }, { it.name })
         if (episodesByLegacyName.isEmpty()) return
 
-        for (item in watchedItemDao.getAllWatchedItems()) {
-            val names = episodesByLegacyName[item.name] ?: continue
-            watchedItemDao.upsertAll(names.map { item.copy(name = it) })
-            watchedItemDao.deleteByName(item.name)
-        }
-        for (state in playbackStateDao.getAll()) {
-            val names = episodesByLegacyName[state.name] ?: continue
-            playbackStateDao.upsertAll(names.map { state.copy(name = it) })
-            playbackStateDao.deleteByName(state.name)
+        transaction {
+            for (item in watchedItemDao.getAllWatchedItems()) {
+                val names = episodesByLegacyName[item.name] ?: continue
+                watchedItemDao.upsertAll(names.map { item.copy(name = it) })
+                watchedItemDao.deleteByName(item.name)
+            }
+            for (state in playbackStateDao.getAll()) {
+                val names = episodesByLegacyName[state.name] ?: continue
+                playbackStateDao.upsertAll(names.map { state.copy(name = it) })
+                playbackStateDao.deleteByName(state.name)
+            }
         }
     }
 
-    /** État de visionnage de [names], à passer à [restore] pour annuler une suppression. */
-    suspend fun snapshot(names: Set<String>) = WatchStateSnapshot(
-        watched = watchedItemDao.getAllWatchedItems().filter { it.name in names },
-        playback = playbackStateDao.getAll().filter { it.name in names },
-    )
+    /** Efface l'état « vu » et la progression de [names]. Le résultat permet d'annuler avec [restore]. */
+    suspend fun forget(names: Set<String>): WatchStateSnapshot {
+        val snapshot = WatchStateSnapshot(
+            watched = watchedItemDao.getAllWatchedItems().filter { it.name in names },
+            playback = playbackStateDao.getAll().filter { it.name in names },
+        )
+        transaction {
+            deleteWatched(snapshot.watched.map { it.name })
+            deleteProgress(snapshot.playback.map { it.name })
+        }
+        return snapshot
+    }
 
-    suspend fun restore(snapshot: WatchStateSnapshot) {
+    suspend fun restore(snapshot: WatchStateSnapshot) = transaction {
         watchedItemDao.upsertAll(snapshot.watched)
         playbackStateDao.upsertAll(snapshot.playback)
     }
 
-    suspend fun clearHistory() {
+    suspend fun clearHistory() = transaction {
         watchedItemDao.deleteAll()
         playbackStateDao.deleteAll()
     }

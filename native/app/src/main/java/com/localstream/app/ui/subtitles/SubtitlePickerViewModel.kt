@@ -3,8 +3,11 @@ package com.localstream.app.ui.subtitles
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.localstream.app.R
 import com.localstream.app.di.AppContainer
 import com.localstream.app.domain.model.SubtitleInfo
+import com.localstream.app.ui.UiText
+import com.localstream.app.ui.toUiText
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +20,7 @@ data class SubtitlePickerUiState(
     val searchResults: List<SubtitleInfo> = emptyList(),
     val isDownloading: Boolean = false,
     val downloadedFile: File? = null,
-    val error: String? = null,
+    val error: UiText? = null,
 )
 
 class SubtitlePickerViewModel(
@@ -44,7 +47,7 @@ class SubtitlePickerViewModel(
             } else {
                 _uiState.value = _uiState.value.copy(
                     isSearching = false,
-                    error = result.exceptionOrNull()?.message ?: "Erreur de recherche OpenSubtitles",
+                    error = result.exceptionOrNull().toUiText(R.string.error_subtitles_search),
                 )
             }
         }
@@ -61,7 +64,7 @@ class SubtitlePickerViewModel(
             } else {
                 _uiState.value = _uiState.value.copy(
                     isDownloading = false,
-                    error = result.exceptionOrNull()?.message ?: "Erreur de téléchargement",
+                    error = result.exceptionOrNull().toUiText(R.string.error_subtitles_download),
                 )
             }
         }

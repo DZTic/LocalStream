@@ -131,6 +131,7 @@ class LibraryViewModel(
         observePreferences()
         observeVideoVisibility()
         observeTmdbKey()
+        observeMetadataLanguage()
         observeSearchQuery()
         observeMatchCorrections()
     }
@@ -441,6 +442,16 @@ class LibraryViewModel(
         }
     }
 
+    /** Affiches et résumés sont redemandés dans la langue choisie ; les anciens restent visibles en attendant. */
+    private fun observeMetadataLanguage() {
+        viewModelScope.launch {
+            settingsRepository.metadataLanguage.distinctUntilChanged().drop(1).collectLatest {
+                scanJob?.join()
+                if (_uiState.value.hasTmdbKey == true) startEnrichment()
+            }
+        }
+    }
+
     /** Résultats de recherche débouncés (250 ms comme le web), sur toute la bibliothèque. */
     @OptIn(FlowPreview::class)
     private fun observeSearchQuery() {
@@ -499,12 +510,7 @@ class LibraryViewModel(
             val group = _uiState.value.videos.find {
                 it.isSeriesGroup && (it.name == videoName || it.seriesName == videoName)
             }
-            if (group != null && !group.episodes.isNullOrEmpty()) {
-                group.episodes.forEach { ep ->
-                    watchStateRepository.clearProgress(ep.name)
-                }
-            }
-            watchStateRepository.clearProgress(videoName)
+            watchStateRepository.clearProgress(group?.episodes.orEmpty().map { it.name } + videoName)
         }
     }
 

@@ -3,6 +3,7 @@ package com.localstream.app.di
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.room.withTransaction
 import com.localstream.app.data.db.AppDatabase
 import com.localstream.app.data.local.EncryptedPreferencesManager
 import com.localstream.app.data.local.SubtitleCache
@@ -20,12 +21,16 @@ import com.localstream.app.data.repository.TmdbRepository
 import com.localstream.app.data.repository.VideoRepository
 import com.localstream.app.data.repository.WatchStateRepository
 import com.localstream.app.data.scanner.MediaStoreScanner
+import com.localstream.app.domain.ContentLanguage
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import okhttp3.Cache
@@ -127,6 +132,9 @@ open class AppContainer(
         )
     }
 
+    private suspend fun contentLanguage(choice: Flow<String>): String =
+        ContentLanguage.resolve(choice.first(), Locale.getDefault())
+
     open val videoRepository: VideoRepository by lazy {
         overrideVideoRepository ?: VideoRepository(
             mediaScanner = appContext?.let { MediaStoreScanner(it) } ?: NoOpScanner()
@@ -137,6 +145,7 @@ open class AppContainer(
         overrideWatchStateRepository ?: WatchStateRepository(
             watchedItemDao = database?.watchedItemDao() ?: NoOpWatchedItemDao(),
             playbackStateDao = database?.playbackStateDao() ?: NoOpPlaybackStateDao(),
+            transaction = { block -> database?.withTransaction { block() } ?: block() },
         )
     }
 
@@ -146,6 +155,7 @@ open class AppContainer(
             tmdbMetadataDao = database?.tmdbMetadataDao() ?: NoOpTmdbMetadataDao(),
             settingsRepository = settingsRepository,
             json = json,
+            languageProvider = { contentLanguage(settingsRepository.metadataLanguage) },
         )
     }
 
@@ -176,11 +186,15 @@ open class AppContainer(
     /** Lectures bloquantes des ViewModels ; immédiates dans les tests, sans contexte Android. */
     val ioDispatcher: CoroutineDispatcher = if (context == null) Dispatchers.Unconfined else Dispatchers.IO
 
+    /** Calculs des ViewModels, hors du thread d'affichage ; immédiats dans les tests. */
+    val computationDispatcher: CoroutineDispatcher = if (context == null) Dispatchers.Unconfined else Dispatchers.Default
+
     open val openSubtitlesRepository: OpenSubtitlesRepository by lazy {
         overrideOpenSubtitlesRepository ?: OpenSubtitlesRepository(
             api = openSubtitlesApi,
             settingsRepository = settingsRepository,
             subtitleCache = subtitleCache,
+            languagesProvider = { ContentLanguage.subtitleCodes(contentLanguage(settingsRepository.subtitleLanguage)) },
         )
     }
 }

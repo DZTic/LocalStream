@@ -7,6 +7,7 @@ import kotlin.math.roundToInt
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.localstream.app.R
 import com.localstream.app.data.db.entity.PlaybackStateEntity
 import com.localstream.app.di.AppContainer
 import com.localstream.app.domain.PlaybackResolver
@@ -16,6 +17,8 @@ import com.localstream.app.domain.model.AttachedSubtitle
 import com.localstream.app.domain.model.PlaybackPreferences
 import com.localstream.app.domain.model.TrackChoice
 import com.localstream.app.domain.model.VideoItem
+import com.localstream.app.ui.UiText
+import com.localstream.app.ui.uiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -28,12 +31,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class AspectRatioMode(val label: String) {
-    FIT("Fit"),
-    FILL("Remplir"),
-    ZOOM("Zoom"),
-    RATIO_16_9("16:9"),
-    RATIO_4_3("4:3"),
+/** [ratio] : proportions imposées à l'image, ou null pour garder celles de la vidéo. */
+enum class AspectRatioMode(val label: UiText, val ratio: Float? = null) {
+    FIT(uiText(R.string.ratio_fit)),
+    FILL(uiText(R.string.ratio_fill)),
+    ZOOM(uiText(R.string.ratio_zoom)),
+    RATIO_16_9(UiText.Raw("16:9"), 16f / 9f),
+    RATIO_4_3(UiText.Raw("4:3"), 4f / 3f),
 }
 
 enum class FeedbackType {
@@ -41,12 +45,13 @@ enum class FeedbackType {
     BRIGHTNESS,
     SEEK_FORWARD,
     SEEK_REWIND,
+    ASPECT_RATIO,
 }
 
 data class GestureFeedback(
     val type: FeedbackType,
     val valuePercent: Int = 0,
-    val text: String = "",
+    val text: UiText = UiText.Raw(""),
     val timestamp: Long = System.currentTimeMillis(),
 )
 
@@ -71,7 +76,7 @@ data class SubtitleTrackUiState(
 )
 
 /** Information affichée sur la vidéo sans l'interrompre. */
-data class PlayerNotice(val text: String, val offersExternalPlayer: Boolean = false)
+data class PlayerNotice(val text: UiText, val offersExternalPlayer: Boolean = false)
 
 enum class RippleSide {
     LEFT,
@@ -106,7 +111,7 @@ data class PlayerUiState(
     val isAutoPlayNextEnabled: Boolean = true,
     val initialPositionMs: Long = 0L,
     val isBuffering: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: UiText? = null,
     /** Détail technique de l'erreur, affiché en second plan. */
     val errorDetail: String? = null,
     val notice: PlayerNotice? = null,
@@ -340,7 +345,7 @@ class PlayerViewModel(
         _uiState.update { it.copy(isBuffering = isBuffering) }
     }
 
-    fun setErrorMessage(msg: String?, detail: String? = null) {
+    fun setErrorMessage(msg: UiText?, detail: String? = null) {
         _uiState.update { it.copy(errorMessage = msg, errorDetail = detail) }
     }
 
@@ -460,7 +465,10 @@ class PlayerViewModel(
                 AspectRatioMode.RATIO_16_9 -> AspectRatioMode.RATIO_4_3
                 AspectRatioMode.RATIO_4_3 -> AspectRatioMode.FIT
             }
-            it.copy(aspectRatioMode = next)
+            it.copy(
+                aspectRatioMode = next,
+                gestureFeedback = GestureFeedback(type = FeedbackType.ASPECT_RATIO, text = uiText(R.string.player_format, next.label)),
+            )
         }
     }
 
@@ -482,15 +490,8 @@ class PlayerViewModel(
         setVolumePercent(_uiState.value.volumePercent + deltaPercent)
     }
 
+    /** Reprend le volume réel du téléphone, sans l'annoncer à l'écran. */
     fun setInitialVolumePercent(newVol: Float) {
-        setInitialVolumePercentInternal(newVol)
-    }
-
-    fun initVolumePercent(newVol: Float) {
-        setInitialVolumePercent(newVol)
-    }
-
-    private fun setInitialVolumePercentInternal(newVol: Float) {
         _uiState.update { it.copy(volumePercent = newVol.coerceIn(0f, MAX_VOLUME_PERCENT)) }
     }
 
@@ -503,7 +504,7 @@ class PlayerViewModel(
                 gestureFeedback = GestureFeedback(
                     type = FeedbackType.VOLUME,
                     valuePercent = coercedInt,
-                    text = "Volume: $coercedInt%",
+                    text = uiText(R.string.feedback_volume, coercedInt),
                 ),
             )
         }
@@ -530,7 +531,7 @@ class PlayerViewModel(
                 gestureFeedback = GestureFeedback(
                     type = FeedbackType.BRIGHTNESS,
                     valuePercent = pct,
-                    text = "Luminosité: $pct%",
+                    text = uiText(R.string.feedback_brightness, pct),
                 ),
             )
         }
@@ -549,7 +550,7 @@ class PlayerViewModel(
                 positionMs = newPos,
                 gestureFeedback = GestureFeedback(
                     type = type,
-                    text = text,
+                    text = UiText.Raw(text),
                 ),
             )
         }
@@ -760,7 +761,10 @@ class PlayerViewModel(
                 subtitleOffsetMs = newOffset,
                 gestureFeedback = GestureFeedback(
                     type = FeedbackType.SEEK_FORWARD,
-                    text = "Sous-titres : ${if (newOffset >= 0) "+$newOffset" else "$newOffset"}ms",
+                    text = uiText(
+                        R.string.feedback_subtitles,
+                        if (newOffset >= 0) "+$newOffset" else "$newOffset",
+                    ),
                 ),
             )
         }
@@ -793,7 +797,7 @@ class PlayerViewModel(
                 isSleepTimerDialogVisible = false,
                 gestureFeedback = GestureFeedback(
                     type = FeedbackType.VOLUME,
-                    text = "Mise en veille dans $minutes min",
+                    text = uiText(R.string.feedback_timer, minutes),
                 ),
             )
         }
@@ -945,10 +949,8 @@ class PlayerViewModel(
         /** Lecture nécessaire au-delà de 90 % pour marquer la vidéo comme vue. */
         const val WATCHED_CONFIRMATION_MS = 5_000L
         private const val RESUME_BANNER_MIN_MS = 10_000L
-        const val MISSING_FILE_MESSAGE =
-            "Fichier introuvable. Il a peut-être été supprimé, renommé ou déplacé depuis la dernière lecture."
-        private const val UNREADABLE_SUBTITLE_MESSAGE =
-            "Ce fichier n'a pas pu être ajouté : il est vide, illisible ou dépasse 10 Mo."
+        val MISSING_FILE_MESSAGE = uiText(R.string.error_missing_file)
+        private val UNREADABLE_SUBTITLE_MESSAGE = uiText(R.string.error_subtitle_file)
         const val MAX_VOLUME_PERCENT: Float = 100f
         const val MIN_BRIGHTNESS: Float = 0.05f
         const val MAX_BRIGHTNESS: Float = 1.0f

@@ -21,10 +21,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.localstream.app.R
 import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
@@ -54,7 +56,7 @@ fun NextEpisodeOverlay(
     }
 
     val isEpisode = nextVideo.episode != null || !nextVideo.seriesName.isNullOrEmpty()
-    val label = if (isEpisode) "Épisode suivant" else "Film suivant"
+    val label = if (isEpisode) stringResource(R.string.player_next_episode) else stringResource(R.string.player_next_movie)
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -63,7 +65,7 @@ fun NextEpisodeOverlay(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = if (isAutoPlayEnabled) "$label dans $countdown s" else label,
+                text = if (isAutoPlayEnabled) stringResource(R.string.player_countdown, label, countdown) else label,
                 color = Red400,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -86,14 +88,14 @@ fun NextEpisodeOverlay(
                     onClick = onDismiss,
                     colors = ButtonDefaults.buttonColors(containerColor = Zinc800),
                 ) {
-                    Text("Annuler", color = White)
+                    Text(stringResource(R.string.action_cancel), color = White)
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onPlayNext,
                     colors = ButtonDefaults.buttonColors(containerColor = Red600),
                 ) {
-                    Text("Lire maintenant", color = White)
+                    Text(stringResource(R.string.player_play_now), color = White)
                 }
             }
         }

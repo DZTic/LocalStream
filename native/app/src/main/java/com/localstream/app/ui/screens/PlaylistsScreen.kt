@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import com.localstream.app.R
 import com.localstream.app.ui.theme.AppIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -48,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,12 +94,12 @@ fun PlaylistsScreen(
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
             containerColor = Zinc900,
-            title = { Text("Nouvelle Playlist", color = White, fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.playlist_new_dialog), color = White, fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = newPlaylistName,
                     onValueChange = { newPlaylistName = it },
-                    placeholder = { Text("Nom de la playlist", color = White.copy(alpha = 0.5f)) },
+                    placeholder = { Text(stringResource(R.string.playlist_name), color = White.copy(alpha = 0.5f)) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = White,
                         unfocusedTextColor = White,
@@ -117,12 +120,12 @@ fun PlaylistsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Red600),
                 ) {
-                    Text("Créer", color = White)
+                    Text(stringResource(R.string.action_create), color = White)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) {
-                    Text("Annuler", color = White)
+                    Text(stringResource(R.string.action_cancel), color = White)
                 }
             },
         )
@@ -185,7 +188,7 @@ private fun PlaylistHeader(
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = White)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = White)
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -195,8 +198,11 @@ private fun PlaylistHeader(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = titleCount(playlist.videoNames.size) +
-                    if (unavailableCount > 0) ", dont $unavailableCount introuvable(s)" else "",
+                text = listOfNotNull(
+                    titleCount(playlist.videoNames.size),
+                    pluralStringResource(R.plurals.titles_not_found, unavailableCount, unavailableCount)
+                        .takeIf { unavailableCount > 0 },
+                ).joinToString(", "),
                 color = White.copy(alpha = 0.6f),
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -213,10 +219,10 @@ private fun PlaylistHeader(
             shape = RoundedCornerShape(4.dp),
         ) {
             Icon(Icons.Filled.PlayArrow, contentDescription = null)
-            Text("Tout lire", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp))
+            Text(stringResource(R.string.playlist_play_all), fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp))
         }
         IconButton(onClick = onDelete) {
-            Icon(Icons.Filled.Delete, contentDescription = "Supprimer la liste", tint = Red400)
+            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.playlist_delete), tint = Red400)
         }
     }
 }
@@ -231,7 +237,7 @@ private fun PlaylistContent(
 ) {
     if (entries.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Cette playlist est vide.", color = White.copy(alpha = 0.6f))
+            Text(stringResource(R.string.playlist_empty), color = White.copy(alpha = 0.6f))
         }
         return
     }
@@ -282,7 +288,7 @@ private fun PlaylistEntryMenu(
     IconButton(onClick = { isExpanded = true }) {
         Icon(
             Icons.Filled.MoreVert,
-            contentDescription = "Options pour $title",
+            contentDescription = stringResource(R.string.playlist_options, title),
             tint = White,
             modifier = Modifier
                 .background(Black.copy(alpha = 0.6f), CircleShape)
@@ -297,14 +303,15 @@ private fun PlaylistEntryMenu(
                     action()
                 },
             )
-            if (canMoveBefore) MenuItem("Placer avant") { onMoveTo(-1) }
-            if (canMoveAfter) MenuItem("Placer après") { onMoveTo(1) }
-            MenuItem("Retirer de la liste", onRemove)
+            if (canMoveBefore) MenuItem(stringResource(R.string.playlist_move_before)) { onMoveTo(-1) }
+            if (canMoveAfter) MenuItem(stringResource(R.string.playlist_move_after)) { onMoveTo(1) }
+            MenuItem(stringResource(R.string.playlist_remove), onRemove)
         }
     }
 }
 
-private fun titleCount(count: Int): String = if (count > 1) "$count titres" else "$count titre"
+@Composable
+private fun titleCount(count: Int): String = pluralStringResource(R.plurals.title_count, count, count)
 
 @Composable
 private fun PlaylistsOverview(
@@ -320,7 +327,7 @@ private fun PlaylistsOverview(
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Text(
-            text = "Vos Listes",
+            text = stringResource(R.string.playlists_title),
             color = White,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
@@ -331,13 +338,13 @@ private fun PlaylistsOverview(
             shape = RoundedCornerShape(4.dp),
         ) {
             Icon(Icons.Filled.Add, contentDescription = null)
-            Text("Nouvelle liste", modifier = Modifier.padding(start = 4.dp))
+            Text(stringResource(R.string.playlist_new_button), modifier = Modifier.padding(start = 4.dp))
         }
     }
 
     if (playlists.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Aucune liste créée pour le moment.", color = White.copy(alpha = 0.6f))
+            Text(stringResource(R.string.playlists_empty), color = White.copy(alpha = 0.6f))
         }
     } else {
         LazyVerticalGrid(

@@ -31,8 +31,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.localstream.app.R
 import com.localstream.app.domain.model.PlaylistInfo
 import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
@@ -62,7 +64,7 @@ fun PlaylistBottomSheet(
                 .padding(horizontal = 24.dp, vertical = 16.dp),
         ) {
             Text(
-                text = "Ajouter à une liste",
+                text = stringResource(R.string.playlist_add_to),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = White,
@@ -71,7 +73,7 @@ fun PlaylistBottomSheet(
 
             if (userPlaylists.isEmpty()) {
                 Text(
-                    text = "Aucune liste créée.",
+                    text = stringResource(R.string.playlist_none_yet),
                     color = White.copy(alpha = 0.7f),
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -119,7 +121,7 @@ fun PlaylistBottomSheet(
                     OutlinedTextField(
                         value = newPlaylistName,
                         onValueChange = { newPlaylistName = it },
-                        placeholder = { Text("Nom de la playlist", color = White.copy(alpha = 0.5f)) },
+                        placeholder = { Text(stringResource(R.string.playlist_name), color = White.copy(alpha = 0.5f)) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = White,
                             unfocusedTextColor = White,
@@ -139,7 +141,7 @@ fun PlaylistBottomSheet(
                         colors = ButtonDefaults.buttonColors(containerColor = Red600),
                         shape = RoundedCornerShape(4.dp),
                     ) {
-                        Text("Créer", color = White)
+                        Text(stringResource(R.string.action_create), color = White)
                     }
                 }
             } else {
@@ -150,7 +152,7 @@ fun PlaylistBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, tint = Red600)
-                    Text("Nouvelle playlist", color = Red400, modifier = Modifier.padding(start = 8.dp))
+                    Text(stringResource(R.string.playlist_new), color = Red400, modifier = Modifier.padding(start = 8.dp))
                 }
             }
 

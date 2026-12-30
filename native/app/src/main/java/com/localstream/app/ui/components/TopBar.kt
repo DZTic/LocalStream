@@ -106,7 +106,7 @@ fun TopBar(
                     IconButton(onClick = onSearchClick) {
                         Icon(
                             imageVector = Icons.Filled.Search,
-                            contentDescription = "Rechercher",
+                            contentDescription = stringResource(R.string.action_search),
                             tint = White,
                         )
                     }

@@ -23,9 +23,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.localstream.app.R
 import com.localstream.app.ui.theme.AppIcons
 import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.Red600
@@ -100,16 +102,16 @@ fun BottomPlayerBar(
                         onClick = onSkipIntro,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     ) {
-                        Text("+85s Intro", color = Red400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.player_skip_intro), color = Red400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 IconButton(onClick = onEnterPip) {
-                    Icon(AppIcons.PictureInPicture, contentDescription = "PiP", tint = White)
+                    Icon(AppIcons.PictureInPicture, contentDescription = stringResource(R.string.player_pip), tint = White)
                 }
                 IconButton(onClick = onToggleLock) {
                     Icon(
                         imageVector = if (isLocked) Icons.Filled.Lock else AppIcons.LockOpen,
-                        contentDescription = "Verrouiller",
+                        contentDescription = stringResource(R.string.player_lock),
                         tint = White,
                     )
                 }

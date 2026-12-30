@@ -2,19 +2,18 @@ package com.localstream.app.data.repository
 
 import com.localstream.app.data.local.EncryptedPreferencesManager
 import com.localstream.app.data.local.UserPreferencesDataStore
+import com.localstream.app.domain.ContentLanguage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
@@ -105,6 +104,12 @@ open class SettingsRepository(
     open val autoPlayNext: Flow<Boolean> get() = dataStore?.autoPlayNext ?: flowOf(true)
     open suspend fun saveAutoPlayNext(enabled: Boolean) { dataStore?.saveAutoPlayNext(enabled) }
 
+    /** Langues choisies pour TMDB et OpenSubtitles ; vides pour suivre le téléphone. */
+    open val metadataLanguage: Flow<String> get() = dataStore?.metadataLanguage ?: flowOf(ContentLanguage.SYSTEM)
+    open suspend fun saveMetadataLanguage(tag: String) { dataStore?.saveMetadataLanguage(tag) }
+    open val subtitleLanguage: Flow<String> get() = dataStore?.subtitleLanguage ?: flowOf(ContentLanguage.SYSTEM)
+    open suspend fun saveSubtitleLanguage(tag: String) { dataStore?.saveSubtitleLanguage(tag) }
+
     open val whitelistedVideos: Flow<Set<String>> get() = dataStore?.whitelistedVideos ?: flowOf(emptySet())
     open suspend fun saveWhitelistedVideos(whitelist: Set<String>) {
         dataStore?.saveWhitelistedVideos(whitelist)
@@ -121,13 +126,9 @@ open class SettingsRepository(
     } ?: flowOf(emptySet())
 
     open suspend fun saveForceAvailableJson(json: String) { dataStore?.saveForceAvailableJson(json) }
-    open suspend fun toggleForceAvailable(videoName: String) {
-        dataStore?.let { ds ->
-            val currentJson = ds.forceAvailableJson.firstOrNull() ?: "[]"
-            val currentSet = runCatching { Json.decodeFromString<List<String>>(currentJson).toSet() }.getOrDefault(emptySet())
-            val nextSet = if (currentSet.contains(videoName)) currentSet - videoName else currentSet + videoName
-            ds.saveForceAvailableJson(Json.encodeToString(nextSet.toList()))
-        }
+    /** Marque [names] comme disponibles ou non, en une seule écriture. */
+    open suspend fun setForceAvailable(names: Set<String>, isAvailable: Boolean) {
+        dataStore?.updateForceAvailable { current -> if (isAvailable) current + names else current - names }
     }
 
     open val legacyImportDone: Flow<Boolean> get() = dataStore?.legacyImportDone ?: flowOf(false)

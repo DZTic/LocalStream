@@ -12,6 +12,7 @@ import com.localstream.app.data.scanner.MediaScanner
 import com.localstream.app.di.AppContainer
 import com.localstream.app.domain.model.MovieCollection
 import com.localstream.app.domain.model.VideoItem
+import com.localstream.app.ui.UiText
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlinx.coroutines.Dispatchers
@@ -329,7 +330,7 @@ class PlayerViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(15000L, state.positionMs)
         assertEquals(FeedbackType.SEEK_FORWARD, state.gestureFeedback?.type)
-        assertEquals("+10s", state.gestureFeedback?.text)
+        assertEquals(UiText.Raw("+10s"), state.gestureFeedback?.text)
     }
 
     @Test
@@ -695,7 +696,7 @@ class PlayerViewModelTest {
         advanceUntilIdle()
 
         assertEquals(95000L, viewModel.uiState.value.positionMs)
-        assertEquals("+85s", viewModel.uiState.value.gestureFeedback?.text)
+        assertEquals(UiText.Raw("+85s"), viewModel.uiState.value.gestureFeedback?.text)
     }
 
     @Test
@@ -712,7 +713,7 @@ class PlayerViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(20000L, state.positionMs)
         assertEquals(FeedbackType.SEEK_REWIND, state.gestureFeedback?.type)
-        assertEquals("-10s", state.gestureFeedback?.text)
+        assertEquals(UiText.Raw("-10s"), state.gestureFeedback?.text)
     }
 
     @Test
@@ -824,6 +825,7 @@ class PlayerViewModelTest {
 
         override fun observeActivePlaybackStates(): Flow<List<PlaybackStateEntity>> = flow
 
+        override suspend fun deleteByNames(names: List<String>) = names.forEach { deleteByName(it) }
         override suspend fun getRecentlyPlayed(limit: Int): List<PlaybackStateEntity> =
             map.values.sortedByDescending { it.lastPlayedAt }.take(limit)
 

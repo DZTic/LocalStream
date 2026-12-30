@@ -24,17 +24,18 @@ import androidx.core.app.PictureInPictureModeChangedInfo
 import androidx.core.content.ContextCompat
 import androidx.core.util.Consumer
 import androidx.media3.common.Player
+import com.localstream.app.R
 
 private const val ACTION_PIP_COMMAND = "com.localstream.app.PIP_COMMAND"
 private const val EXTRA_COMMAND = "command"
 internal const val SKIP_MS = 10_000L
 
 /** Boutons de la fenêtre flottante. */
-private enum class PipCommand(val icon: Int, val label: String) {
-    REWIND(android.R.drawable.ic_media_rew, "Reculer de 10 secondes"),
-    PLAY(android.R.drawable.ic_media_play, "Lecture"),
-    PAUSE(android.R.drawable.ic_media_pause, "Pause"),
-    FORWARD(android.R.drawable.ic_media_ff, "Avancer de 10 secondes"),
+private enum class PipCommand(val icon: Int, val labelId: Int) {
+    REWIND(android.R.drawable.ic_media_rew, R.string.player_rewind_10_seconds),
+    PLAY(android.R.drawable.ic_media_play, R.string.action_play),
+    PAUSE(android.R.drawable.ic_media_pause, R.string.action_pause),
+    FORWARD(android.R.drawable.ic_media_ff, R.string.player_forward_10_seconds),
 }
 
 /** Lecture ou pause ; play() est sans effet sur une vidéo terminée, qui est donc relancée du début. */
@@ -131,7 +132,8 @@ private fun remoteAction(context: Context, command: PipCommand): RemoteAction {
         .setPackage(context.packageName)
         .putExtra(EXTRA_COMMAND, command.ordinal)
     val pendingIntent = PendingIntent.getBroadcast(context, command.ordinal, intent, PendingIntent.FLAG_IMMUTABLE)
-    return RemoteAction(Icon.createWithResource(context, command.icon), command.label, command.label, pendingIntent)
+    val label = context.getString(command.labelId)
+    return RemoteAction(Icon.createWithResource(context, command.icon), label, label, pendingIntent)
 }
 
 /** Proportions acceptées par Android : au-delà, l'ouverture de la fenêtre échouerait. */

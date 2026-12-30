@@ -1,10 +1,11 @@
 package com.localstream.app.ui.player
 
 import androidx.media3.common.PlaybackException
+import com.localstream.app.R
 import com.localstream.app.domain.model.TrackChoice
+import com.localstream.app.ui.uiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TrackPreferencesTest {
@@ -41,7 +42,13 @@ class TrackPreferencesTest {
             PlayerViewModel.MISSING_FILE_MESSAGE,
             playbackErrorMessage(PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND),
         )
-        assertTrue("décoder" in playbackErrorMessage(PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED))
-        assertTrue("réseau" in playbackErrorMessage(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED))
+        assertEquals(
+            uiText(R.string.error_decoding),
+            playbackErrorMessage(PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED),
+        )
+        assertEquals(
+            uiText(R.string.error_connection),
+            playbackErrorMessage(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED),
+        )
     }
 }

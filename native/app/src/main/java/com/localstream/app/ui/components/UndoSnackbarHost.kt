@@ -9,6 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.localstream.app.R
+import com.localstream.app.ui.resolve
 import com.localstream.app.ui.theme.Red400
 import com.localstream.app.ui.theme.White
 import com.localstream.app.ui.theme.Zinc800
@@ -19,11 +22,12 @@ import kotlinx.coroutines.flow.collectLatest
 @Composable
 fun UndoSnackbarHost(actions: Flow<UndoableAction>, modifier: Modifier = Modifier) {
     val hostState = remember { SnackbarHostState() }
-    LaunchedEffect(actions) {
+    val context = LocalContext.current
+    LaunchedEffect(actions, context) {
         actions.collectLatest { action ->
             val result = hostState.showSnackbar(
-                message = action.message,
-                actionLabel = "Annuler",
+                message = action.message.resolve(context),
+                actionLabel = context.getString(R.string.action_cancel),
                 duration = SnackbarDuration.Long,
             )
             if (result == SnackbarResult.ActionPerformed) action.undo()

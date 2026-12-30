@@ -11,6 +11,7 @@ import com.localstream.app.data.remote.tmdb.dto.TmdbCollectionDetailsDto
 import com.localstream.app.data.remote.tmdb.dto.TmdbMovieDetailsDto
 import com.localstream.app.data.remote.tmdb.dto.TmdbSearchResponse
 import com.localstream.app.data.remote.tmdb.dto.TmdbSeasonDetailsDto
+import com.localstream.app.data.remote.tmdb.dto.TmdbTvDetailsDto
 import com.localstream.app.data.repository.SettingsRepository
 import com.localstream.app.data.repository.TmdbRepository
 import com.localstream.app.data.repository.VideoRepository
@@ -512,6 +513,7 @@ class LibraryViewModelTest {
         val deletedNames = mutableListOf<String>()
         private val items = MutableStateFlow<List<PlaybackStateEntity>>(emptyList())
         override fun observeActivePlaybackStates(): Flow<List<PlaybackStateEntity>> = items
+        override suspend fun deleteByNames(names: List<String>) = names.forEach { deleteByName(it) }
         override suspend fun getRecentlyPlayed(limit: Int): List<PlaybackStateEntity> = items.value.take(limit)
         override suspend fun getAll(): List<PlaybackStateEntity> = items.value
         override suspend fun upsert(state: PlaybackStateEntity) {
@@ -560,6 +562,7 @@ class LibraryViewModelTest {
             overrideKey: String?,
         ): TmdbSearchResponse = unused()
         override suspend fun getMovieDetails(movieId: Long, apiKey: String, language: String, overrideKey: String?): TmdbMovieDetailsDto = unused()
+        override suspend fun getTvDetails(tvId: Long, apiKey: String, language: String, overrideKey: String?): TmdbTvDetailsDto = unused()
         override suspend fun getCollection(collectionId: Long, apiKey: String, language: String, overrideKey: String?): TmdbCollectionDetailsDto = unused()
         override suspend fun getSeason(tvId: Long, seasonNumber: Int, apiKey: String, language: String, overrideKey: String?): TmdbSeasonDetailsDto = unused()
         override suspend fun validateApiKey(overrideKey: String?): Response<ResponseBody> = unused()

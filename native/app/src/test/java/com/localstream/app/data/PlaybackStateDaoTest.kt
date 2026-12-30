@@ -79,6 +79,7 @@ private class InMemoryPlaybackStateDao : PlaybackStateDao {
         emit(store.values.filter { it.progressPct > 0 })
     }
 
+    override suspend fun deleteByNames(names: List<String>) = names.forEach { deleteByName(it) }
     override suspend fun getRecentlyPlayed(limit: Int): List<PlaybackStateEntity> =
         store.values.sortedByDescending { it.lastPlayedAt }.take(limit)
 

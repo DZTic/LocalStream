@@ -35,6 +35,16 @@ data class TmdbMovieDetailsDto(
 )
 
 @Serializable
+data class TmdbTvDetailsDto(
+    val id: Long,
+    val name: String? = null,
+    @SerialName("poster_path") val posterPath: String? = null,
+    @SerialName("backdrop_path") val backdropPath: String? = null,
+    @SerialName("overview") val overview: String? = null,
+    @SerialName("first_air_date") val firstAirDate: String? = null,
+)
+
+@Serializable
 data class TmdbBelongsToCollectionDto(
     val id: Long,
     val name: String,

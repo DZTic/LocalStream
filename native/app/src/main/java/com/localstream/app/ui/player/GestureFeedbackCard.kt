@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.localstream.app.ui.asString
 import com.localstream.app.ui.theme.AppIcons
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -40,12 +41,13 @@ fun GestureFeedbackCard(
                     FeedbackType.BRIGHTNESS -> AppIcons.Brightness6
                     FeedbackType.SEEK_FORWARD -> AppIcons.Forward10
                     FeedbackType.SEEK_REWIND -> AppIcons.Replay10
+                    FeedbackType.ASPECT_RATIO -> AppIcons.AspectRatio
                 },
                 contentDescription = null,
                 tint = White,
                 modifier = Modifier.size(28.dp),
             )
-            Text(text = feedback.text, color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(text = feedback.text.asString(), color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
