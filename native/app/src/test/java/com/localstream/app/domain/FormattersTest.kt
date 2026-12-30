@@ -48,6 +48,41 @@ class FormattersTest {
     }
 
     @Test
+    fun isPersonalVideo_hidesShortClipsWhateverTheirNameOrFolder() {
+        assertTrue(Formatters.isPersonalVideo("Anniversaire de Léa.mp4", "/storage/emulated/0/Movies/Anniversaire de Léa.mp4", 95L))
+        assertTrue(Formatters.isPersonalVideo("Vacances 2023.mp4", "/storage/emulated/0/Download/Vacances 2023.mp4", 14 * 60L))
+        assertTrue(Formatters.isPersonalVideo("clip 1920x1080.mp4", "/storage/emulated/0/Download/clip 1920x1080.mp4", 60L))
+        assertTrue(Formatters.isPersonalVideo("clip.mp4", "/storage/emulated/0/Backup/Galaxy S23/clip.mp4", 60L))
+        // Durée d'un film, ou durée inconnue : pas d'exclusion.
+        assertFalse(Formatters.isPersonalVideo("Inception.mkv", "/storage/emulated/0/Download/Inception.mkv", 8880L))
+        assertFalse(Formatters.isPersonalVideo("Inception.mkv", "/storage/emulated/0/Download/Inception.mkv", 0L))
+        assertFalse(Formatters.isPersonalVideo("Film.mkv", "/storage/emulated/0/Movies/Film.mkv", 15 * 60L))
+    }
+
+    @Test
+    fun isPersonalVideo_keepsShortEpisodesAndReleases() {
+        listOf(
+            "Bluey.S01E03.mkv" to "/storage/emulated/0/Movies/Bluey.S01E03.mkv",
+            "Pingu 1x04.mp4" to "/storage/emulated/0/Movies/Pingu 1x04.mp4",
+            "Kaamelott épisode 12.mp4" to "/storage/emulated/0/Movies/Kaamelott épisode 12.mp4",
+            "Pilote.mkv" to "/storage/emulated/0/Series/Kaamelott/Saison 1/Pilote.mkv",
+            "Pilote.mkv" to "/storage/emulated/0/Series/Kaamelott/S01/Pilote.mkv",
+            "Court.Metrage.2019.WEB-DL.x264.mkv" to "/storage/emulated/0/Download/Court.Metrage.2019.WEB-DL.x264.mkv",
+        ).forEach { (name, path) -> assertFalse(path, Formatters.isPersonalVideo(name, path, 300L)) }
+    }
+
+    @Test
+    fun isPersonalVideo_detectsPhoneFilesMovedOutOfTheirFolder() {
+        listOf(
+            "VID-20240101-WA0001.mp4", "PXL_20240101_120000000.mp4", "video_2024-01-01_12-00-00.mp4",
+            "received_1234567890.mp4", "lv_0_20240101120000.mp4", "RPReplay_Final1700000000.mp4",
+            "signal-2024-01-01-120000.mp4", "snaptik_7300000000.mp4",
+        ).forEach { assertTrue(it, Formatters.isPersonalVideo(it, "/storage/emulated/0/Download/$it", 3600L)) }
+        assertTrue(Formatters.isPersonalVideo("a.mp4", "/storage/emulated/0/WhatsApp Business/Media/a.mp4", 3600L))
+        assertTrue(Formatters.isPersonalVideo("a.mp4", "/storage/emulated/0/Movies/CapCut/a.mp4", 3600L))
+    }
+
+    @Test
     fun getResolution_recognizesFormats() {
         assertEquals("4K", Formatters.getResolution("Film.2160p.mkv"))
         assertEquals("1080p", Formatters.getResolution("Film.1080p.mkv"))

@@ -7,6 +7,7 @@ import com.localstream.app.domain.VideoGrouper
 import com.localstream.app.domain.model.FilterSortOptions
 import com.localstream.app.domain.model.MovieCollection
 import com.localstream.app.domain.model.VideoItem
+import com.localstream.app.domain.model.VisibilityRules
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +24,9 @@ class VideoRepository(
     /** Paramètres du dernier regroupement, réutilisés quand les sous-titres sont associés. */
     private var lastCollections: Map<String, MovieCollection> = emptyMap()
     private var lastReleaseDates: Map<String, String> = emptyMap()
-    private var lastWhitelist: Set<String> = emptySet()
+
+    @Volatile
+    private var rules = VisibilityRules()
 
     private val _videosFlow = MutableStateFlow<List<VideoItem>>(emptyList())
     val observeVideos: Flow<List<VideoItem>> = _videosFlow.asStateFlow()
@@ -31,13 +34,15 @@ class VideoRepository(
     fun scanAndLoad(
         movieCollections: Map<String, MovieCollection> = emptyMap(),
         releaseDates: Map<String, String> = emptyMap(),
-        whitelistedVideos: Set<String> = emptySet(),
+        rules: VisibilityRules = VisibilityRules(),
         forceRefresh: Boolean = false,
         onInitialContent: ((List<VideoItem>, List<VideoItem>) -> Unit)? = null,
     ): List<VideoItem> {
         if (!forceRefresh && groupedVideos.isNotEmpty()) {
-            return groupedVideos
+            // Catalogue chargé par le lecteur seul, sans les choix de l'utilisateur : on les applique.
+            return if (rules == this.rules) groupedVideos else regroup(lastCollections, lastReleaseDates, rules)
         }
+        this.rules = rules
         if (forceRefresh) {
             mediaScanner.clearSubtitleCache()
         }
@@ -46,7 +51,7 @@ class VideoRepository(
         var previewPublished = groupedVideos.isNotEmpty() || onInitialContent == null
         val scanned = mediaScanner.scanVideoFiles { batch ->
             if (!previewPublished) {
-                val preview = VideoGrouper.groupVideos(batch, movieCollections, releaseDates, whitelistedVideos)
+                val preview = VideoGrouper.groupVideos(batch.withoutHidden(), movieCollections, releaseDates, rules.included)
                 if (preview.isNotEmpty()) {
                     previewPublished = true
                     onInitialContent?.invoke(preview, batch)
@@ -54,14 +59,14 @@ class VideoRepository(
             }
         }
         val grouped = mediaScanner.scanAndGroup(
-            whitelistedVideos = whitelistedVideos,
+            whitelistedVideos = rules.included,
             movieCollections = movieCollections,
             releaseDates = releaseDates,
-            rawVideos = scanned,
+            rawVideos = scanned.withoutHidden(),
         )
         rawVideos = scanned
         groupedVideos = grouped
-        rememberGrouping(movieCollections, releaseDates, whitelistedVideos)
+        rememberGrouping(movieCollections, releaseDates)
         _videosFlow.value = groupedVideos
         return groupedVideos
     }
@@ -71,16 +76,17 @@ class VideoRepository(
      * coûte ~40 ms : elle est faite après la publication, hors du chemin critique du démarrage.
      * Retourne le catalogue regroupé mis à jour, ou null si aucun sous-titre n'a été associé.
      */
+    @Synchronized
     fun attachSubtitles(): List<VideoItem>? {
         val scanned = rawVideos
         val matched = mediaScanner.matchSubtitles(scanned)
         if (matched == scanned) return null
         rawVideos = matched
         groupedVideos = VideoGrouper.groupVideos(
-            videos = matched,
+            videos = matched.withoutHidden(),
             movieCollections = lastCollections,
             releaseDates = lastReleaseDates,
-            whitelistedVideos = lastWhitelist,
+            whitelistedVideos = rules.included,
         )
         _videosFlow.value = groupedVideos
         return groupedVideos
@@ -89,12 +95,15 @@ class VideoRepository(
     private fun rememberGrouping(
         movieCollections: Map<String, MovieCollection>,
         releaseDates: Map<String, String>,
-        whitelistedVideos: Set<String>,
     ) {
         lastCollections = movieCollections
         lastReleaseDates = releaseDates
-        lastWhitelist = whitelistedVideos
     }
+
+    private fun List<VideoItem>.withoutHidden(): List<VideoItem> =
+        if (rules.hidden.isEmpty()) this else filterNot { it.name in rules.hidden }
+
+    fun isHiddenByUser(name: String): Boolean = name in rules.hidden
 
     fun getGroupedVideos(): List<VideoItem> = groupedVideos
     fun getRawVideos(): List<VideoItem> = rawVideos
@@ -103,18 +112,20 @@ class VideoRepository(
         _videosFlow.value = groupedVideos
     }
 
+    @Synchronized
     fun regroup(
         movieCollections: Map<String, MovieCollection> = emptyMap(),
         releaseDates: Map<String, String> = emptyMap(),
-        whitelistedVideos: Set<String> = emptySet(),
+        rules: VisibilityRules = VisibilityRules(),
     ): List<VideoItem> {
+        this.rules = rules
         groupedVideos = VideoGrouper.groupVideos(
-            videos = rawVideos,
+            videos = rawVideos.withoutHidden(),
             movieCollections = movieCollections,
             releaseDates = releaseDates,
-            whitelistedVideos = whitelistedVideos,
+            whitelistedVideos = rules.included,
         )
-        rememberGrouping(movieCollections, releaseDates, whitelistedVideos)
+        rememberGrouping(movieCollections, releaseDates)
         _videosFlow.value = groupedVideos
         return groupedVideos
     }
