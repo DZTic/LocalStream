@@ -71,6 +71,12 @@ class VideoRepository(
         return groupedVideos
     }
 
+    /** True si des vidéos ont été ajoutées, supprimées ou déplacées depuis le dernier scan. */
+    fun hasLibraryChanged(): Boolean {
+        val current = mediaScanner.listVideoSizes() ?: return false
+        return current != rawVideos.associate { it.path to it.size }
+    }
+
     /**
      * Associe les sous-titres locaux au catalogue déjà publié. La requête MediaStore.Files
      * coûte ~40 ms : elle est faite après la publication, hors du chemin critique du démarrage.

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.localstream.app.data.repository.SettingsRepository
+import com.localstream.app.data.repository.TmdbAuthException
 import com.localstream.app.data.repository.TmdbRepository
 import com.localstream.app.data.repository.VideoRepository
 import com.localstream.app.data.repository.WatchStateRepository
@@ -14,6 +15,7 @@ import com.localstream.app.di.AppContainer
 import com.localstream.app.domain.VideoFilterSorter
 import com.localstream.app.domain.VideoUiSelectors
 import com.localstream.app.domain.model.FilterSortOptions
+import com.localstream.app.domain.model.MetadataError
 import com.localstream.app.domain.model.MovieCollection
 import com.localstream.app.domain.model.ResolutionFilter
 import com.localstream.app.domain.model.SortBy
@@ -21,14 +23,17 @@ import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.model.VideoDisplayData
 import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.domain.model.VisibilityRules
+import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +48,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import retrofit2.HttpException
 
 /**
  * État de la bibliothèque partagé par les écrans Accueil / Recherche / Bibliothèque.
@@ -52,6 +58,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Immutable
 data class LibraryUiState(
     val isScanning: Boolean = false,
+    /** Scan demandé par l'utilisateur : l'indicateur d'actualisation est affiché. */
+    val isRefreshing: Boolean = false,
     val hasScanned: Boolean = false,
     val isFetchingMetadata: Boolean = false,
     val videos: List<VideoItem> = emptyList(),
@@ -65,6 +73,7 @@ data class LibraryUiState(
     /** null tant que la clé n'a pas été lue (évite d'afficher la bannière TMDB à tort). */
     val hasTmdbKey: Boolean? = null,
     val tmdbBannerDismissed: Boolean = false,
+    val metadataError: MetadataError? = null,
 ) {
     val metadata: Map<String, TmdbMetadata> get() = displayData.metadata
     val watched: Map<String, Boolean> get() = displayData.watched
@@ -112,12 +121,14 @@ class LibraryViewModel(
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
     private var scanJob: Job? = null
+    private var enrichmentJob: Job? = null
 
     init {
         require(metadataChunkSize > 0)
         observeWatchState()
         observePreferences()
         observeVideoVisibility()
+        observeTmdbKey()
         observeSearchQuery()
     }
 
@@ -129,6 +140,8 @@ class LibraryViewModel(
         if (!forceRefresh && _uiState.value.hasScanned && _uiState.value.videos.isNotEmpty()) {
             return
         }
+        // L'enrichissement en cours porte sur l'ancien catalogue : il reprendra après le scan.
+        enrichmentJob?.cancel()
         scanJob = viewModelScope.launch {
             _uiState.update { it.copy(isScanning = true) }
             try {
@@ -139,6 +152,9 @@ class LibraryViewModel(
 
                 val grouped = withContext(ioDispatcher) {
                     videoRepository.scanAndLoad(
+                        // Connues dès le deuxième scan : les sagas affichées restent groupées.
+                        movieCollections = movieCollections(),
+                        releaseDates = _uiState.value.releaseDates,
                         rules = rules,
                         forceRefresh = forceRefresh,
                         onInitialContent = ::publishScanPreview,
@@ -157,19 +173,48 @@ class LibraryViewModel(
                     }
                 }
 
-                if (hasKey) {
-                    _uiState.update { it.copy(isFetchingMetadata = true) }
-                    enrichAndRegroup(grouped)
-                }
-
-                // Sous-titres locaux en dernier : requête MediaStore.Files hors du chemin critique.
+                // Sous-titres locaux : requête MediaStore.Files hors du chemin critique.
                 withContext(ioDispatcher) { videoRepository.attachSubtitles() }?.let { publishVideos(it) }
+
+                if (hasKey) startEnrichment()
             } finally {
-                _uiState.update {
-                    it.copy(isScanning = false, hasScanned = true, isFetchingMetadata = false)
-                }
+                _uiState.update { it.copy(isScanning = false, isRefreshing = false, hasScanned = true) }
             }
         }
+    }
+
+    /** Actualisation demandée par l'utilisateur (geste ou bouton). */
+    fun onUserRefresh() {
+        _uiState.update { it.copy(isRefreshing = true) }
+        refreshLibrary(forceRefresh = true)
+    }
+
+    /** Au retour dans l'app : relance le scan seulement si des vidéos ont changé sur l'appareil. */
+    fun refreshIfChanged() {
+        if (!_uiState.value.hasScanned || scanJob?.isActive == true) return
+        viewModelScope.launch {
+            if (withContext(ioDispatcher) { videoRepository.hasLibraryChanged() }) refreshLibrary(forceRefresh = true)
+        }
+    }
+
+    /** Récupère les métadonnées manquantes, sans nouveau scan. Remplace la récupération en cours. */
+    private fun startEnrichment() {
+        val previous = enrichmentJob
+        enrichmentJob = viewModelScope.launch {
+            previous?.cancelAndJoin()
+            _uiState.update { it.copy(isFetchingMetadata = true, metadataError = null) }
+            try {
+                enrichAndRegroup(videoRepository.getGroupedVideos())
+            } finally {
+                _uiState.update { it.copy(isFetchingMetadata = false) }
+            }
+        }
+    }
+
+    fun retryMetadata() = startEnrichment()
+
+    fun dismissMetadataError() {
+        _uiState.update { it.copy(metadataError = null) }
     }
 
     private suspend fun publishVideos(grouped: List<VideoItem>) {
@@ -262,10 +307,14 @@ class LibraryViewModel(
                             launch {
                                 while (true) {
                                     val video = remaining.poll() ?: break
-                                    val metadata = withContext(ioDispatcher) {
-                                        tmdbRepository.fetchMetadataForVideo(video).getOrNull()
+                                    val result = withContext(ioDispatcher) {
+                                        tmdbRepository.fetchMetadataForVideo(video)
                                     }
-                                    if (metadata != null) results.send(metadata)
+                                    result.onSuccess { results.send(it) }
+                                    val error = result.exceptionOrNull()?.toMetadataError()
+                                    if (error != null) reportMetadataError(error)
+                                    // Clé refusée : toutes les requêtes suivantes échoueraient aussi.
+                                    if (error == MetadataError.INVALID_KEY) remaining.clear()
                                 }
                             }
                         }
@@ -287,6 +336,18 @@ class LibraryViewModel(
                     _uiState.update { it.withMetadataUpdate(additionsToEmit) }
                 }
             }
+        }
+    }
+
+    private fun Throwable.toMetadataError(): MetadataError? = when (this) {
+        is TmdbAuthException -> MetadataError.INVALID_KEY
+        is IOException, is HttpException -> MetadataError.UNREACHABLE
+        else -> null // Titre inconnu de TMDB : rien à signaler.
+    }
+
+    private fun reportMetadataError(error: MetadataError) {
+        _uiState.update {
+            if (it.metadataError == MetadataError.INVALID_KEY) it else it.copy(metadataError = error)
         }
     }
 
@@ -342,6 +403,20 @@ class LibraryViewModel(
                     publishVideos(regrouped)
                     if (_uiState.value.hasTmdbKey == true) fetchMetadataIntoState(regrouped)
                 }
+        }
+    }
+
+    /** Une clé ajoutée ou modifiée dans les Paramètres prend effet tout de suite, sans nouveau scan. */
+    private fun observeTmdbKey() {
+        viewModelScope.launch {
+            settingsRepository.tmdbApiKeyChanges.collectLatest { key ->
+                _uiState.update { it.copy(hasTmdbKey = key.isNotBlank(), metadataError = null) }
+                // La clé est enregistrée à chaque caractère : on attend la fin de la saisie.
+                delay(TMDB_KEY_SETTLE_MS)
+                scanJob?.join()
+                _uiState.update { it.copy(hasTmdbKey = key.isNotBlank()) }
+                if (key.isBlank()) enrichmentJob?.cancel() else startEnrichment()
+            }
         }
     }
 
@@ -480,6 +555,7 @@ class LibraryViewModel(
         const val MOBILE_METADATA_CHUNK_SIZE = 4
         const val METADATA_EMIT_DEBOUNCE_MS = 300L
         private const val SEARCH_DEBOUNCE_MS = 250L
+        private const val TMDB_KEY_SETTLE_MS = 1_000L
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {

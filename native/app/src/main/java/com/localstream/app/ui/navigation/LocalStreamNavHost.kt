@@ -64,6 +64,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
     var storageGranted by remember { mutableStateOf(StoragePermissions.hasStoragePermission(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         storageGranted = StoragePermissions.hasStoragePermission(context)
+        if (storageGranted) libraryViewModel.refreshIfChanged()
     }
 
     LaunchedEffect(storageGranted) {
@@ -141,6 +142,9 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
                     onResetProgress = libraryViewModel::resetProgress,
                     onDismissTmdbBanner = libraryViewModel::dismissTmdbBanner,
                     onConfigureTmdb = openSettings,
+                    onRefresh = libraryViewModel::onUserRefresh,
+                    onRetryMetadata = libraryViewModel::retryMetadata,
+                    onDismissMetadataError = libraryViewModel::dismissMetadataError,
                     onLogoClick = resetToHome,
                     onSearchClick = openSearch,
                     onSettingsClick = openSettings,
@@ -153,6 +157,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
                     onSortBy = libraryViewModel::setSortBy,
                     onFilterGenre = libraryViewModel::setFilterGenre,
                     onFilterResolution = libraryViewModel::setFilterResolution,
+                    onRefresh = libraryViewModel::onUserRefresh,
                     onOpenDetails = openDetails,
                     onLogoClick = resetToHome,
                     onSearchClick = openSearch,

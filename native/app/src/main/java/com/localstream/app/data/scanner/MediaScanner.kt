@@ -14,6 +14,12 @@ interface MediaScanner {
     fun scanVideoFiles(onBatchScanned: (List<VideoItem>) -> Unit): List<VideoItem> =
         scanVideoFiles().also { if (it.isNotEmpty()) onBatchScanned(it) }
 
+    /**
+     * Taille des fichiers vidéo par chemin, bien moins coûteux qu'un scan : sert à savoir s'il
+     * faut en relancer un. Null si l'information n'est pas disponible.
+     */
+    fun listVideoSizes(): Map<String, Long>? = null
+
     fun scanSubtitleFiles(): List<SubtitleEntry>
     fun scanAndGroup(
         whitelistedVideos: Set<String> = emptySet(),

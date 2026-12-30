@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.localstream.app.domain.HomeRows
 import com.localstream.app.domain.HomeRowsDeriver
 import com.localstream.app.domain.StaticHomeRows
+import com.localstream.app.domain.model.MetadataError
 import com.localstream.app.domain.model.TmdbMetadata
 import com.localstream.app.domain.model.VideoDisplayData
 import com.localstream.app.domain.model.VideoItem
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.stateIn
 data class HomeUiState(
     val isLoading: Boolean = true,
     val isFetchingMetadata: Boolean = false,
+    val isRefreshing: Boolean = false,
     val hasContent: Boolean = false,
     val heroCandidates: List<VideoItem> = emptyList(),
     val continueWatching: List<VideoItem> = emptyList(),
@@ -40,6 +42,7 @@ data class HomeUiState(
     val alphabetical: List<VideoItem> = emptyList(),
     val displayData: VideoDisplayData = VideoDisplayData(),
     val showTmdbBanner: Boolean = false,
+    val metadataError: MetadataError? = null,
 ) {
     val metadata: Map<String, TmdbMetadata> get() = displayData.metadata
     val watched: Map<String, Boolean> get() = displayData.watched
@@ -84,6 +87,7 @@ class HomeViewModel(
         return HomeUiState(
             isLoading = state.isScanning && state.videos.isEmpty(),
             isFetchingMetadata = state.isFetchingMetadata,
+            isRefreshing = state.isRefreshing,
             hasContent = state.videos.isNotEmpty(),
             heroCandidates = rows.heroCandidates,
             continueWatching = rows.continueWatching,
@@ -93,6 +97,7 @@ class HomeViewModel(
             movies = rows.movies,
             alphabetical = rows.alphabetical,
             displayData = state.displayData,
+            metadataError = state.metadataError,
             showTmdbBanner = state.videos.isNotEmpty() &&
                 state.hasTmdbKey == false &&
                 !state.tmdbBannerDismissed,
@@ -149,6 +154,7 @@ class HomeViewModel(
             return HomeUiState(
                 isLoading = state.isScanning && state.videos.isEmpty(),
                 isFetchingMetadata = state.isFetchingMetadata,
+                isRefreshing = state.isRefreshing,
                 hasContent = state.videos.isNotEmpty(),
                 heroCandidates = rows.heroCandidates,
                 continueWatching = rows.continueWatching,
@@ -158,6 +164,7 @@ class HomeViewModel(
                 movies = rows.movies,
                 alphabetical = rows.alphabetical,
                 displayData = state.displayData,
+                metadataError = state.metadataError,
                 showTmdbBanner = state.videos.isNotEmpty() &&
                     state.hasTmdbKey == false &&
                     !state.tmdbBannerDismissed,

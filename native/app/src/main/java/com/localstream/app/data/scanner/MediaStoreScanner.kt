@@ -85,6 +85,25 @@ class MediaStoreScanner(
         return if (videos.isNotEmpty()) videos else scanVideoFilesFromFileSystem(pageSize, onBatchScanned)
     }
 
+    override fun listVideoSizes(): Map<String, Long>? {
+        val cursor = context?.contentResolver?.query(
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Video.Media.DATA, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.SIZE),
+            VIDEO_SELECTION,
+            null,
+            null,
+        ) ?: return null
+        return cursor.use { c ->
+            buildMap {
+                while (c.moveToNext()) {
+                    val path = c.getString(0).orEmpty()
+                    val name = c.getString(1) ?: File(path).name
+                    if (VideoNameParser.VIDEO_EXT_REGEX.containsMatchIn(name)) put(path, c.getLong(2))
+                }
+            }
+        }
+    }
+
     private fun fetchVideoBatch(
         resolver: android.content.ContentResolver,
         projection: Array<String>,
