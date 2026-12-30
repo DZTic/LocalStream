@@ -100,6 +100,26 @@ class FormattersTest {
     }
 
     @Test
+    fun getResolution_matchesWholeWordsOnly() {
+        listOf("Wednesday.S01E01.mkv", "Doomsday.2008.mkv", "Show.HDTV.mkv", "Thursday.mkv").forEach {
+            assertEquals(it, "", Formatters.getResolution(it))
+        }
+        assertEquals("SD", Formatters.getResolution("Film.SD.mkv"))
+        assertEquals("720p", Formatters.getResolution("Film [HD].mkv"))
+        assertEquals("4K", Formatters.getResolution("Film_4K_HDR.mkv"))
+    }
+
+    @Test
+    fun getResolution_usesImageSize() {
+        assertEquals("4K", Formatters.getResolution(3840, 1600))
+        assertEquals("1080p", Formatters.getResolution(1920, 800))
+        assertEquals("1080p", Formatters.getResolution(1080, 1920))
+        assertEquals("720p", Formatters.getResolution(1280, 534))
+        assertEquals("SD", Formatters.getResolution(720, 576))
+        assertEquals("", Formatters.getResolution(0, 0))
+    }
+
+    @Test
     fun getResolution_recognizesFormats() {
         assertEquals("4K", Formatters.getResolution("Film.2160p.mkv"))
         assertEquals("1080p", Formatters.getResolution("Film.1080p.mkv"))

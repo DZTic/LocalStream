@@ -51,6 +51,30 @@ class VideoNameParserTest {
     }
 
     @Test
+    fun parseSeriesInfo_ignoresDefinitionsCodecsAndYearFolders() {
+        listOf(
+            "Movie 1920x1080.mkv", "Movie 2021 1080p WEB DD5 1 x264.mkv", "Movie.DD5.1x265.mkv", "Movie 3840x2160.mkv",
+        ).forEach { assertEquals(it, SeriesInfo(), VideoNameParser.parseSeriesInfo(it, "Download/$it")) }
+        listOf("Films2023", "PS5", "S2023", "Demi-saison", "Saisons").forEach {
+            assertEquals(it, SeriesInfo(), VideoNameParser.parseSeriesInfo("Inception.mkv", "Download/$it/Inception.mkv"))
+        }
+    }
+
+    @Test
+    fun parseSeriesInfo_acceptsUsualSeasonFolders() {
+        mapOf(
+            "Dark/Saison 1" to 1, "Dark/S02" to 2, "Dark/season_03" to 3, "Dark/Saison 4 VOSTFR" to 4,
+            "Series/Dark - Saison 5" to 5,
+        ).forEach { (folder, season) ->
+            assertEquals(
+                folder,
+                SeriesInfo(seriesName = "Dark", season = season, episode = 1),
+                VideoNameParser.parseSeriesInfo("01 - Pilot.mkv", "Movies/$folder/01 - Pilot.mkv"),
+            )
+        }
+    }
+
+    @Test
     fun parseSeriesInfo_returnsEmptyForSimpleMovie() {
         assertEquals(SeriesInfo(), VideoNameParser.parseSeriesInfo("Inception.2010.1080p.mkv", "Movies/Inception.2010.1080p.mkv"))
     }

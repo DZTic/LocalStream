@@ -32,6 +32,7 @@ import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.ui.components.LocalStreamBottomBar
 import com.localstream.app.ui.home.HomeViewModel
 import com.localstream.app.ui.library.LibraryViewModel
+import com.localstream.app.ui.permission.StorageAccess
 import com.localstream.app.ui.permission.StoragePermissions
 import com.localstream.app.ui.screens.DetailsScreen
 import com.localstream.app.ui.screens.HistoryScreen
@@ -61,10 +62,11 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
     val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(libraryViewModel))
 
     // Permission stockage : re-vérifiée à chaque retour au premier plan.
-    var storageGranted by remember { mutableStateOf(StoragePermissions.hasStoragePermission(context)) }
+    var storageAccess by remember { mutableStateOf(StoragePermissions.access(context)) }
+    val storageGranted = storageAccess != StorageAccess.DENIED
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        storageGranted = StoragePermissions.hasStoragePermission(context)
-        if (storageGranted) libraryViewModel.refreshIfChanged()
+        storageAccess = StoragePermissions.access(context)
+        if (storageAccess != StorageAccess.DENIED) libraryViewModel.refreshIfChanged()
     }
 
     LaunchedEffect(storageGranted) {
@@ -76,7 +78,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
         ) {
-            PermissionScreen(onPermissionGranted = { storageGranted = true })
+            PermissionScreen(onPermissionGranted = { storageAccess = StoragePermissions.access(context) })
         }
         return
     }
@@ -148,6 +150,7 @@ fun LocalStreamApp(navController: NavHostController = rememberNavController()) {
                     onLogoClick = resetToHome,
                     onSearchClick = openSearch,
                     onSettingsClick = openSettings,
+                    isAccessPartial = storageAccess == StorageAccess.PARTIAL,
                 )
             }
             composable(Routes.LIBRARY) {
