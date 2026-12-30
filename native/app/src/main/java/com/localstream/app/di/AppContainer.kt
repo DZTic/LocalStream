@@ -34,6 +34,9 @@ import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
+/** Durée maximale d'une requête TMDB, réponse comprise. */
+private const val TMDB_TIMEOUT_SECONDS = 15L
+
 /**
  * Conteneur d'injection manuelle (pas de Hilt, cf. README du module).
  * Construit le graphe de dépendances une fois au démarrage de l'application :
@@ -87,6 +90,8 @@ open class AppContainer(
     private val tmdbApi: TmdbApi by lazy {
         if (appContext == null) NoOpTmdbApi() else {
             val client = okHttpClient.newBuilder()
+                // Une requête lente libère vite sa place pour les autres titres.
+                .callTimeout(TMDB_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 // OkHttp invokes interceptors on its worker threads.
                 .addInterceptor(TmdbAuthInterceptor { runBlocking { settingsRepository.getTmdbApiKey() } })
                 .build()

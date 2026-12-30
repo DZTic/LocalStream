@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import com.localstream.app.ui.theme.AppIcons
@@ -74,6 +75,8 @@ import com.localstream.app.domain.model.VideoItem
 import com.localstream.app.ui.components.PlaylistBottomSheet
 import com.localstream.app.ui.details.DetailsUiState
 import com.localstream.app.ui.details.DetailsViewModel
+import com.localstream.app.ui.details.MatchCorrectionSheet
+import com.localstream.app.ui.details.MatchCorrectionViewModel
 import com.localstream.app.ui.details.EpisodeUiState
 import com.localstream.app.ui.subtitles.SubtitlePickerSheet
 import com.localstream.app.ui.subtitles.SubtitlePickerViewModel
@@ -162,6 +165,29 @@ fun DetailsScreen(
         )
     }
 
+    var videoToCorrect by remember { mutableStateOf<VideoItem?>(null) }
+    val matchCorrectionViewModel: MatchCorrectionViewModel = viewModel(
+        factory = MatchCorrectionViewModel.factory(container.tmdbRepository),
+    )
+    videoToCorrect?.let { video ->
+        val correctionState by matchCorrectionViewModel.uiState.collectAsStateWithLifecycle()
+        MatchCorrectionSheet(
+            fileName = video.fileName,
+            uiState = correctionState,
+            onQueryChange = matchCorrectionViewModel::onQueryChange,
+            onSearch = matchCorrectionViewModel::search,
+            onChoose = { match ->
+                matchCorrectionViewModel.choose(video, match) {
+                    videoToCorrect = null
+                    Toast.makeText(context, "Correspondance enregistrée", Toast.LENGTH_SHORT).show()
+                    // Un film corrigé peut quitter la saga affichée.
+                    if (video.name != videoGroup?.name) onBack()
+                }
+            },
+            onDismiss = { videoToCorrect = null },
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -194,6 +220,12 @@ fun DetailsScreen(
                         onToggleWatched = detailsViewModel::toggleGroupWatched,
                         onShowPlaylistSheet = { showPlaylistSheet = true },
                         onRefreshTmdb = detailsViewModel::refreshTmdbMetadata,
+                        onCorrectMatch = uiState.correctableVideo?.let { video ->
+                            {
+                                matchCorrectionViewModel.start(TitleCleaner.getCleanTitle(video.name))
+                                videoToCorrect = video
+                            }
+                        },
                         onShowSubtitleSheet = { showSubtitleSheet = true },
                     )
 
@@ -342,6 +374,7 @@ private fun DetailsActionButtons(
     onToggleWatched: () -> Unit,
     onShowPlaylistSheet: () -> Unit,
     onRefreshTmdb: () -> Unit,
+    onCorrectMatch: (() -> Unit)?,
     onShowSubtitleSheet: () -> Unit,
 ) {
     FlowRow(
@@ -350,33 +383,7 @@ private fun DetailsActionButtons(
         modifier = Modifier.fillMaxWidth(),
     ) {
         val playVideoTarget = uiState.activeEpisodeName ?: videoGroup?.name ?: id
-        val playLabel by remember(
-            videoGroup?.isSeriesGroup,
-            videoGroup?.isTvSeries,
-            uiState.activeEpisodeLabel,
-            uiState.activeEpisodeNumber,
-            uiState.watchPositionMs,
-        ) {
-            derivedStateOf {
-                when {
-                    videoGroup?.isSeriesGroup == true || videoGroup?.isTvSeries == true -> {
-                        val epLabel = uiState.activeEpisodeLabel ?: "Ép. ${uiState.activeEpisodeNumber ?: 1}"
-                        if (uiState.watchPositionMs > 0L) {
-                            "REPRENDRE $epLabel (${Formatters.formatDuration(uiState.watchPositionMs / 1000L)})"
-                        } else {
-                            "LECTURE $epLabel"
-                        }
-                    }
-                    uiState.watchPositionMs > 0L -> {
-                        "REPRENDRE À ${Formatters.formatDuration(uiState.watchPositionMs / 1000L)}"
-                    }
-                    else -> {
-                        "LECTURE"
-                    }
-                }
-            }
-        }
-        PlayButton(playLabel, uiState.isPlayable, onClick = { onPlayVideo(playVideoTarget) })
+        PlayButton(playLabel(uiState, videoGroup), uiState.isPlayable, onClick = { onPlayVideo(playVideoTarget) })
 
         Button(
             onClick = onToggleWatched,
@@ -414,12 +421,28 @@ private fun DetailsActionButtons(
             )
         }
 
+        onCorrectMatch?.let { correct ->
+            IconButton(onClick = correct) {
+                Icon(Icons.Filled.Edit, contentDescription = "Corriger la correspondance TMDB", tint = White)
+            }
+        }
+
         if (uiState.isPlayable) {
             IconButton(onClick = onShowSubtitleSheet) {
                 Icon(AppIcons.ClosedCaption, contentDescription = "Sous-titres", tint = White)
             }
         }
     }
+}
+
+private fun playLabel(uiState: DetailsUiState, videoGroup: VideoItem?): String {
+    val position = Formatters.formatDuration(uiState.watchPositionMs / 1000L)
+    val isStarted = uiState.watchPositionMs > 0L
+    if (videoGroup?.isSeriesGroup == true || videoGroup?.isTvSeries == true) {
+        val episode = uiState.activeEpisodeLabel ?: "Ép. ${uiState.activeEpisodeNumber ?: 1}"
+        return if (isStarted) "REPRENDRE $episode ($position)" else "LECTURE $episode"
+    }
+    return if (isStarted) "REPRENDRE À $position" else "LECTURE"
 }
 
 @Composable

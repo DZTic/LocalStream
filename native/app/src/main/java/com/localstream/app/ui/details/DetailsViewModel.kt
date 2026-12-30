@@ -53,6 +53,14 @@ data class DetailsUiState(
     val tmdbError: String? = null,
     val refreshSuccess: Boolean = false,
 ) {
+    /** Titre dont l'affiche peut être corrigée : la série, ou le film en cours d'une saga. */
+    val correctableVideo: VideoItem?
+        get() = if (videoGroup?.isSeriesGroup == true && !videoGroup.isTvSeries) {
+            videoGroup.episodes?.let { films -> films.find { it.name == activeEpisodeName } ?: films.firstOrNull() }
+        } else {
+            videoGroup?.takeUnless { PlaybackResolver.isStreamUrl(it.name) }
+        }
+
     /** False pour un titre de l'historique dont le fichier n'est plus sur l'appareil. */
     val isPlayable: Boolean
         get() = videoGroup == null || !videoGroup.episodes.isNullOrEmpty() || PlaybackResolver.sourceOf(videoGroup) != null
@@ -88,6 +96,12 @@ class DetailsViewModel(
 
     init {
         loadMetadata()
+        viewModelScope.launch {
+            container.tmdbRepository.matchCorrections.collect { corrected ->
+                val group = findVideoGroup(id, container.videoRepository.getGroupedVideos())
+                if (corrected.queryKey == VideoUiSelectors.metadataKey(group)) cachedMetadataFlow.value = corrected
+            }
+        }
     }
 
     private fun findVideoGroup(id: String, videos: List<VideoItem>): VideoItem {
