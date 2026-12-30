@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -265,7 +266,7 @@ class DetailsViewModel(
             tmdbError = refreshFeedback.error,
             refreshSuccess = refreshFeedback.success,
         )
-    }.stateIn(
+    }.flowOn(container.computationDispatcher).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = DetailsUiState(),
@@ -288,30 +289,15 @@ class DetailsViewModel(
         val currentGroup = uiState.value.videoGroup ?: return
         val targetWatched = !uiState.value.isWatched
         viewModelScope.launch {
-            container.watchStateRepository.setWatched(currentGroup.name, targetWatched)
-            currentGroup.episodes?.forEach { ep ->
-                container.watchStateRepository.setWatched(ep.name, targetWatched)
-            }
+            container.watchStateRepository.markSeriesWatched(currentGroup, targetWatched)
         }
     }
 
     fun toggleEpisodeWatched(episodeName: String) {
         val currentGroup = uiState.value.videoGroup ?: return
+        val episode = currentGroup.episodes?.find { it.name == episodeName } ?: return
         viewModelScope.launch {
-            val episodes = currentGroup.episodes ?: emptyList()
-            val ep = episodes.find { it.name == episodeName } ?: return@launch
-            val isEpWatched = container.watchStateRepository.getWatched(ep.name)
-            val newEpWatched = !isEpWatched
-            container.watchStateRepository.setWatched(ep.name, newEpWatched)
-
-            val updatedEpisodes = episodes.map { item ->
-                if (item.name == ep.name) newEpWatched else container.watchStateRepository.getWatched(item.name)
-            }
-            if (updatedEpisodes.all { it }) {
-                container.watchStateRepository.setWatched(currentGroup.name, true)
-            } else {
-                container.watchStateRepository.setWatched(currentGroup.name, false)
-            }
+            container.watchStateRepository.toggleEpisodeWatched(currentGroup, episode)
         }
     }
 

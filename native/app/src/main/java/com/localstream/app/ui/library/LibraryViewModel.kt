@@ -499,12 +499,7 @@ class LibraryViewModel(
             val group = _uiState.value.videos.find {
                 it.isSeriesGroup && (it.name == videoName || it.seriesName == videoName)
             }
-            if (group != null && !group.episodes.isNullOrEmpty()) {
-                group.episodes.forEach { ep ->
-                    watchStateRepository.clearProgress(ep.name)
-                }
-            }
-            watchStateRepository.clearProgress(videoName)
+            watchStateRepository.clearProgress(group?.episodes.orEmpty().map { it.name } + videoName)
         }
     }
 

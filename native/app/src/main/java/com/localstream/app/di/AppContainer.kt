@@ -3,6 +3,7 @@ package com.localstream.app.di
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.room.withTransaction
 import com.localstream.app.data.db.AppDatabase
 import com.localstream.app.data.local.EncryptedPreferencesManager
 import com.localstream.app.data.local.SubtitleCache
@@ -137,6 +138,7 @@ open class AppContainer(
         overrideWatchStateRepository ?: WatchStateRepository(
             watchedItemDao = database?.watchedItemDao() ?: NoOpWatchedItemDao(),
             playbackStateDao = database?.playbackStateDao() ?: NoOpPlaybackStateDao(),
+            transaction = { block -> database?.withTransaction { block() } ?: block() },
         )
     }
 
@@ -175,6 +177,9 @@ open class AppContainer(
 
     /** Lectures bloquantes des ViewModels ; immédiates dans les tests, sans contexte Android. */
     val ioDispatcher: CoroutineDispatcher = if (context == null) Dispatchers.Unconfined else Dispatchers.IO
+
+    /** Calculs des ViewModels, hors du thread d'affichage ; immédiats dans les tests. */
+    val computationDispatcher: CoroutineDispatcher = if (context == null) Dispatchers.Unconfined else Dispatchers.Default
 
     open val openSubtitlesRepository: OpenSubtitlesRepository by lazy {
         overrideOpenSubtitlesRepository ?: OpenSubtitlesRepository(

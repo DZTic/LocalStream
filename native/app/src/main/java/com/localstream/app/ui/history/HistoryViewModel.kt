@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -52,7 +53,15 @@ private data class HistoryContext(
     val metadataMap: Map<String, TmdbMetadata>,
     val forceSet: Set<String>,
     val rawVideos: List<VideoItem> = emptyList(),
-)
+) {
+    // Préparés une seule fois pour toutes les cartes.
+    val progress: Map<String, Double> = playbackMap.mapValues { it.value.progressPct }
+    val watched: Map<String, Boolean> = watchedMap.mapValues { it.value.watched }
+    private val rawByPath: Map<String, VideoItem> = rawVideos.filter { it.path.isNotEmpty() }.associateBy { it.path }
+    private val rawByName: Map<String, VideoItem> = rawVideos.associateBy { it.name }
+
+    fun rawVideo(name: String): VideoItem? = rawByName[name] ?: rawByPath[name]
+}
 
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 class HistoryViewModel(
@@ -92,7 +101,7 @@ class HistoryViewModel(
 
         val historyItems = buildHistoryItems(diskVideos, context)
         HistoryUiState(items = historyItems)
-    }.stateIn(
+    }.flowOn(container.computationDispatcher).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = HistoryUiState(),
@@ -200,8 +209,8 @@ class HistoryViewModel(
         val episodeLabel = if (video.isTvSeries) {
             VideoUiSelectors.activeEpisodeLabel(
                 video = video,
-                progress = context.playbackMap.mapValues { it.value.progressPct },
-                watched = context.watchedMap.mapValues { it.value.watched },
+                progress = context.progress,
+                watched = context.watched,
             )
         } else {
             val watchedCount = episodes.count { context.watchedMap[it.name]?.watched == true }
@@ -280,7 +289,7 @@ class HistoryViewModel(
     ): List<HistoryItemUiState> {
         val shownNames = remainingNames.filterNot(container.videoRepository::isHiddenByUser)
         val orphanDummyVideos = shownNames.map { name ->
-            val raw = context.rawVideos.find { it.name == name || it.path == name }
+            val raw = context.rawVideo(name)
             raw ?: VideoNameParser.parseSeriesInfo(VideoNameParser.fileName(name), name).let { info ->
                 VideoItem(name = name, seriesName = info.seriesName, season = info.season, episode = info.episode)
             }
@@ -320,7 +329,7 @@ class HistoryViewModel(
         val isGroupWatched = context.watchedMap[item.name]?.watched == true ||
             (eps.isNotEmpty() && eps.all { ep -> context.watchedMap[ep.name]?.watched == true })
 
-        val isDiskAvail = eps.any { ep -> context.rawVideos.any { r -> r.name == ep.name || r.path == ep.name } }
+        val isDiskAvail = eps.any { ep -> context.rawVideo(ep.name) != null }
         val isForceAvail = keys.any { context.forceSet.contains(it) }
         val cleanTitle = item.cleanTitle ?: item.seriesName ?: TitleCleaner.getCleanTitle(item.name)
 
@@ -349,8 +358,8 @@ class HistoryViewModel(
         val episodeLabel = if (item.isTvSeries) {
             VideoUiSelectors.activeEpisodeLabel(
                 video = item,
-                progress = context.playbackMap.mapValues { it.value.progressPct },
-                watched = context.watchedMap.mapValues { it.value.watched },
+                progress = context.progress,
+                watched = context.watched,
             )
         } else {
             val watchedCount = eps.count { context.watchedMap[it.name]?.watched == true }
@@ -383,7 +392,7 @@ class HistoryViewModel(
         val isWatched = we?.watched ?: false
         if (!isWatched && pb == null) return null
 
-        val isDiskAvail = context.rawVideos.any { it.name == name || it.path == name }
+        val isDiskAvail = context.rawVideo(name) != null
         val isForceAvail = context.forceSet.contains(name)
         val cleanTitle = item.cleanTitle ?: TitleCleaner.getCleanTitle(name)
         val watchedAt = maxOf(pb?.lastPlayedAt ?: 0L, we?.watchedAt ?: 0L)
@@ -424,11 +433,7 @@ class HistoryViewModel(
             val names = setOf(videoName, clean) +
                 group?.episodes.orEmpty().flatMap { listOfNotNull(it.name, it.cleanTitle) }
 
-            val snapshot = container.watchStateRepository.snapshot(names)
-            names.forEach { name ->
-                container.watchStateRepository.setWatched(name, false)
-                container.watchStateRepository.clearProgress(name)
-            }
+            val snapshot = container.watchStateRepository.forget(names)
             undoChannel.send(
                 UndoableAction("Retiré de l'historique : $clean") {
                     viewModelScope.launch { container.watchStateRepository.restore(snapshot) }
@@ -445,12 +450,13 @@ class HistoryViewModel(
 
     fun toggleForceAvailable(videoName: String) {
         viewModelScope.launch {
-            container.settingsRepository.toggleForceAvailable(videoName)
-            val grouped = container.videoRepository.getGroupedVideos()
-            val group = grouped.find { it.name == videoName || it.seriesName == videoName }
-            group?.episodes?.forEach { ep ->
-                container.settingsRepository.toggleForceAvailable(ep.name)
-            }
+            val group = container.videoRepository.getGroupedVideos()
+                .find { it.name == videoName || it.seriesName == videoName }
+            val isAvailable = uiState.value.items.find { it.videoName == videoName }?.isForceAvailable == true
+            container.settingsRepository.setForceAvailable(
+                names = group?.episodes.orEmpty().mapTo(hashSetOf(videoName)) { it.name },
+                isAvailable = !isAvailable,
+            )
         }
     }
 

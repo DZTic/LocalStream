@@ -53,6 +53,7 @@ class NoOpWatchedItemDao : WatchedItemDao {
 
 @Suppress("EmptyFunctionBlock")
 class NoOpPlaybackStateDao : PlaybackStateDao {
+    override suspend fun deleteByNames(names: List<String>) {}
     override fun observeActivePlaybackStates(): Flow<List<PlaybackStateEntity>> = MutableStateFlow(emptyList())
     override suspend fun getRecentlyPlayed(limit: Int): List<PlaybackStateEntity> = emptyList()
     override suspend fun getAll(): List<PlaybackStateEntity> = emptyList()

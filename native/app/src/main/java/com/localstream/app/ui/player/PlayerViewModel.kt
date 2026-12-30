@@ -28,12 +28,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class AspectRatioMode(val label: String) {
-    FIT("Fit"),
-    FILL("Remplir"),
+/** [ratio] : proportions imposées à l'image, ou null pour garder celles de la vidéo. */
+enum class AspectRatioMode(val label: String, val ratio: Float? = null) {
+    FIT("Adapté"),
+    FILL("Étiré"),
     ZOOM("Zoom"),
-    RATIO_16_9("16:9"),
-    RATIO_4_3("4:3"),
+    RATIO_16_9("16:9", 16f / 9f),
+    RATIO_4_3("4:3", 4f / 3f),
 }
 
 enum class FeedbackType {
@@ -41,6 +42,7 @@ enum class FeedbackType {
     BRIGHTNESS,
     SEEK_FORWARD,
     SEEK_REWIND,
+    ASPECT_RATIO,
 }
 
 data class GestureFeedback(
@@ -460,7 +462,10 @@ class PlayerViewModel(
                 AspectRatioMode.RATIO_16_9 -> AspectRatioMode.RATIO_4_3
                 AspectRatioMode.RATIO_4_3 -> AspectRatioMode.FIT
             }
-            it.copy(aspectRatioMode = next)
+            it.copy(
+                aspectRatioMode = next,
+                gestureFeedback = GestureFeedback(type = FeedbackType.ASPECT_RATIO, text = "Format : ${next.label}"),
+            )
         }
     }
 
@@ -482,15 +487,8 @@ class PlayerViewModel(
         setVolumePercent(_uiState.value.volumePercent + deltaPercent)
     }
 
+    /** Reprend le volume réel du téléphone, sans l'annoncer à l'écran. */
     fun setInitialVolumePercent(newVol: Float) {
-        setInitialVolumePercentInternal(newVol)
-    }
-
-    fun initVolumePercent(newVol: Float) {
-        setInitialVolumePercent(newVol)
-    }
-
-    private fun setInitialVolumePercentInternal(newVol: Float) {
         _uiState.update { it.copy(volumePercent = newVol.coerceIn(0f, MAX_VOLUME_PERCENT)) }
     }
 

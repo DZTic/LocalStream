@@ -40,6 +40,7 @@ fun GestureFeedbackCard(
                     FeedbackType.BRIGHTNESS -> AppIcons.Brightness6
                     FeedbackType.SEEK_FORWARD -> AppIcons.Forward10
                     FeedbackType.SEEK_REWIND -> AppIcons.Replay10
+                    FeedbackType.ASPECT_RATIO -> AppIcons.AspectRatio
                 },
                 contentDescription = null,
                 tint = White,

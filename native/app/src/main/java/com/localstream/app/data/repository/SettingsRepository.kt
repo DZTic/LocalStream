@@ -8,13 +8,11 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
@@ -121,13 +119,9 @@ open class SettingsRepository(
     } ?: flowOf(emptySet())
 
     open suspend fun saveForceAvailableJson(json: String) { dataStore?.saveForceAvailableJson(json) }
-    open suspend fun toggleForceAvailable(videoName: String) {
-        dataStore?.let { ds ->
-            val currentJson = ds.forceAvailableJson.firstOrNull() ?: "[]"
-            val currentSet = runCatching { Json.decodeFromString<List<String>>(currentJson).toSet() }.getOrDefault(emptySet())
-            val nextSet = if (currentSet.contains(videoName)) currentSet - videoName else currentSet + videoName
-            ds.saveForceAvailableJson(Json.encodeToString(nextSet.toList()))
-        }
+    /** Marque [names] comme disponibles ou non, en une seule écriture. */
+    open suspend fun setForceAvailable(names: Set<String>, isAvailable: Boolean) {
+        dataStore?.updateForceAvailable { current -> if (isAvailable) current + names else current - names }
     }
 
     open val legacyImportDone: Flow<Boolean> get() = dataStore?.legacyImportDone ?: flowOf(false)

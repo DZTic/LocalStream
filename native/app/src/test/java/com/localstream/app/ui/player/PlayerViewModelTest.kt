@@ -824,6 +824,7 @@ class PlayerViewModelTest {
 
         override fun observeActivePlaybackStates(): Flow<List<PlaybackStateEntity>> = flow
 
+        override suspend fun deleteByNames(names: List<String>) = names.forEach { deleteByName(it) }
         override suspend fun getRecentlyPlayed(limit: Int): List<PlaybackStateEntity> =
             map.values.sortedByDescending { it.lastPlayedAt }.take(limit)
 

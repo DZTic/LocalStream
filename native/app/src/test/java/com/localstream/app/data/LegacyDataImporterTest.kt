@@ -175,6 +175,7 @@ private class FakeWatchedItemDao : WatchedItemDao {
 private class FakePlaybackStateDao : PlaybackStateDao {
     val store = mutableMapOf<String, PlaybackStateEntity>()
     override fun observeActivePlaybackStates(): Flow<List<PlaybackStateEntity>> = flow { emit(store.values.filter { it.progressPct > 0 }) }
+    override suspend fun deleteByNames(names: List<String>) = names.forEach { deleteByName(it) }
     override suspend fun getRecentlyPlayed(limit: Int) = store.values.sortedByDescending { it.lastPlayedAt }.take(limit)
     override suspend fun getAll() = store.values.toList()
     override suspend fun upsert(state: PlaybackStateEntity) { store[state.name] = state }

@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /** Extension property — cr\u00e9e un DataStore par [Context], singleton. */
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
@@ -67,6 +69,15 @@ class UserPreferencesDataStore(private val context: Context) {
 
     suspend fun saveForceAvailableJson(json: String) {
         ds.edit { it[Keys.FORCE_AVAILABLE_JSON] = json }
+    }
+
+    suspend fun updateForceAvailable(change: (Set<String>) -> Set<String>) {
+        ds.edit { prefs ->
+            val current = runCatching {
+                Json.decodeFromString<List<String>>(prefs[Keys.FORCE_AVAILABLE_JSON].orEmpty()).toSet()
+            }.getOrDefault(emptySet())
+            prefs[Keys.FORCE_AVAILABLE_JSON] = Json.encodeToString(change(current).toList())
+        }
     }
 
     // -------- Pr\u00e9f\u00e9rences lecteur --------

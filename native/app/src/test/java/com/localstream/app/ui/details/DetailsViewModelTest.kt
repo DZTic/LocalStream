@@ -204,6 +204,7 @@ class DetailsViewModelTest {
     private class FakePlaybackStateDao : PlaybackStateDao {
         private val items = MutableStateFlow<List<PlaybackStateEntity>>(emptyList())
         override fun observeActivePlaybackStates(): Flow<List<PlaybackStateEntity>> = items
+        override suspend fun deleteByNames(names: List<String>) = names.forEach { deleteByName(it) }
         override suspend fun getRecentlyPlayed(limit: Int): List<PlaybackStateEntity> = items.value.take(limit)
         override suspend fun getAll(): List<PlaybackStateEntity> = items.value
         override suspend fun upsert(state: PlaybackStateEntity) {

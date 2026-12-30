@@ -30,6 +30,7 @@ class WatchStateRepositoryTest {
 
         val playbackDao = object : PlaybackStateDao {
             override fun observeActivePlaybackStates(): Flow<List<PlaybackStateEntity>> = emptyFlow()
+            override suspend fun deleteByNames(names: List<String>) = names.forEach { deleteByName(it) }
             override suspend fun getRecentlyPlayed(limit: Int): List<PlaybackStateEntity> = emptyList()
             override suspend fun getAll(): List<PlaybackStateEntity> = emptyList()
             override suspend fun upsert(state: PlaybackStateEntity) {
@@ -96,6 +97,7 @@ class WatchStateRepositoryTest {
 
         val playbackDao = object : PlaybackStateDao {
             override fun observeActivePlaybackStates(): Flow<List<PlaybackStateEntity>> = emptyFlow()
+            override suspend fun deleteByNames(names: List<String>) = names.forEach { deleteByName(it) }
             override suspend fun getRecentlyPlayed(limit: Int): List<PlaybackStateEntity> = emptyList()
             override suspend fun getAll(): List<PlaybackStateEntity> = emptyList()
             override suspend fun upsert(state: PlaybackStateEntity) {

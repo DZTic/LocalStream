@@ -90,9 +90,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
-import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
-import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.localstream.app.LocalStreamApplication
 import com.localstream.app.data.local.SubtitleImporter
@@ -188,17 +186,7 @@ fun PlayerScreen(
     var dragStartSeekPos by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(Unit) {
-        try {
-            audioManager?.let { am ->
-                val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                if (maxVol > 0) {
-                    val curVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
-                    val curPct = ((curVol.toFloat() / maxVol) * 100f).coerceIn(0f, 100f)
-                    viewModel.setInitialVolumePercent(curPct)
-                }
-            }
-        } catch (_: Exception) {
-        }
+        audioManager?.musicVolumePercent()?.let(viewModel::setInitialVolumePercent)
         isVolumeInitialized = true
     }
 
@@ -639,7 +627,9 @@ fun PlayerScreen(
                             }
                         },
                         onDragStart = {
-                            dragStartVolume = uiState.volumePercent
+                            // Les boutons du téléphone ont pu changer le volume depuis le dernier geste.
+                            audioManager?.musicVolumePercent()?.let(viewModel::setInitialVolumePercent)
+                            dragStartVolume = viewModel.uiState.value.volumePercent
                             val curB = uiState.brightnessPercent
                             dragStartBrightness = if (curB >= 0f) curB else getScreenBrightness(activity)
                             dragStartSeekPos = pendingSeekTargetMs ?: exoPlayer.currentPosition
@@ -683,7 +673,7 @@ fun PlayerScreen(
     ) {
         AndroidView(
             factory = { ctx ->
-                PlayerView(ctx).apply {
+                RatioPlayerView(ctx).apply {
                     player = exoPlayer
                     useController = false
                     layoutParams = ViewGroup.LayoutParams(
@@ -710,13 +700,7 @@ fun PlayerScreen(
                 playerView.subtitleView?.setFractionalTextSize(
                     SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 0.95f * uiState.subtitleScale,
                 )
-                playerView.resizeMode = when (uiState.aspectRatioMode) {
-                    AspectRatioMode.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    AspectRatioMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                    AspectRatioMode.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                    AspectRatioMode.RATIO_16_9 -> AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
-                    AspectRatioMode.RATIO_4_3 -> AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT
-                }
+                playerView.applyAspectRatio(uiState.aspectRatioMode, isInPictureInPicture)
             },
             modifier = Modifier.fillMaxSize(),
         )
@@ -1043,6 +1027,12 @@ private fun PlayerNoticeCard(
         }
     }
 }
+
+/** Volume réel de la lecture, de 0 à 100. */
+private fun AudioManager.musicVolumePercent(): Float? = runCatching {
+    val max = getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+    if (max > 0) getStreamVolume(AudioManager.STREAM_MUSIC) * 100f / max else null
+}.getOrNull()
 
 @Suppress("CyclomaticComplexMethod", "ReturnCount")
 private fun getScreenBrightness(activity: Activity?): Float {
