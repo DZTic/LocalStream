@@ -46,7 +46,6 @@ jobs:
 
   build-release-apk:
     name: Build release APK
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     steps:
